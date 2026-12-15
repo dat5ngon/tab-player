@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE_NAME with every change to a cached file.
-const CACHE_NAME = 'tab-player-v1';
+const CACHE_NAME = 'tab-player-v2';
 const SHELL = [
   './',
   'index.html',

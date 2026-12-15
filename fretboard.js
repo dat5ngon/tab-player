@@ -105,11 +105,15 @@
       }
 
       this.cursorLayer = el('g', {}, svg);
+      // thin (high) strings on top, thick (low) strings at the bottom, like tablature
+      const nameOf = (s) => NOTE_NAMES[(this.openPitch(s) % 12 + 12) % 12];
       for (let s = 1; s <= g.n; s++) {
         const y = this.stringY(s);
-        el('line', { x1: g.openW, y1: y, x2: g.openW + this.frets * g.fretW, y2: y, class: 'fb-string', 'stroke-width': 1 + (s - 1) * 0.35 }, svg);
+        const width = 0.8 + ((g.n - s) / Math.max(g.n - 1, 1)) * 2.6;
+        el('line', { x1: g.openW, y1: y, x2: g.openW + this.frets * g.fretW, y2: y, class: 'fb-string', 'stroke-width': width.toFixed(2) }, svg);
         const label = el('text', { x: 6, y: y + 4, class: 'fb-open' }, svg);
-        label.textContent = NOTE_NAMES[(this.openPitch(s) % 12 + 12) % 12];
+        // the highest string is lowercase when it shares its name with the lowest (e over E)
+        label.textContent = s === g.n && g.n > 1 && nameOf(s) === nameOf(1) ? nameOf(s).toLowerCase() : nameOf(s);
       }
 
       this.markLayer = el('g', {}, svg);
