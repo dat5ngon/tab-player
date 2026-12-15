@@ -194,7 +194,8 @@ button:focus-visible, select:focus-visible, .fb-svg:focus-visible { outline: 2px
 
 /* fretboard */
 .fretpanel { background: var(--panel); border-top: 1px solid var(--line); }
-.fret-scroll { overflow-x: auto; padding: 6px 12px 2px; }
+.fret-scroll { overflow: hidden; padding: 6px 12px 2px; }
+@media (max-width: 700px) { .fret-scroll { padding: 4px 6px 2px; } }
 .fb-svg { display: block; }
 .fb-empty { color: var(--muted); font-size: 13px; margin: 10px 0; }
 .fb-wood { fill: #3b2a1c; }
@@ -207,7 +208,7 @@ button:focus-visible, select:focus-visible, .fb-svg:focus-visible { outline: 2px
 .fb-fretnum { fill: var(--muted); font-size: 11px; text-anchor: middle; }
 .fb-cursor { fill: rgba(242, 165, 65, 0.16); }
 .fb-mark circle { stroke: #000; stroke-opacity: 0.35; }
-.fb-mark text, .fb-hover text { font-size: 11px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.fb-mark text, .fb-hover text { font-weight: 700; text-anchor: middle; pointer-events: none; }
 .fb-play circle { fill: var(--play); }
 .fb-play text { fill: #04222f; }
 .fb-beat circle { fill: #f4f1ea; }
@@ -406,3 +407,12 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 }
 /* on the start screen the big "Open a file" is the one primary action */
 .no-score #btnOpen { background: var(--panel-2); color: var(--text); border-color: var(--line); font-weight: 400; }
+
+/* Google Drive backup in the library drawer */
+.cloud { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; margin: 8px 0 12px; }
+.cloud h3 { font-size: 14px; margin: 0 0 2px; }
+.cloud .hint { margin: 0 0 8px; }
+.cloud a, .cloud-status a { color: var(--accent); }
+.cloud-actions { display: flex; gap: 8px; }
+.cloud-status { font-size: 13px; color: var(--muted); margin: 8px 0 0; min-height: 1em; }
+.cloud-status.error { color: var(--danger); }

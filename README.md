@@ -10,7 +10,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
 - **Play**: all tracks play through a built-in General MIDI soundfont. Play/pause, stop, speed 25-200%, metronome, count-in, loop, follow cursor. Drag across the tab to select bars to loop.
 - **Tracks**: pick the track to show; the Mixer mutes, solos and sets the volume per track.
 - **View**: tab, tab + notation, or notation only; zoom 70-150%.
-- **Fretboard**: shows the notes of the current beat while playing or after a click, tuning and capo aware (4 to 8+ strings).
+- **Fretboard**: always spans the full width with all 24 frets; shows the notes of the current beat while playing or after a click, tuning and capo aware (4 to 8+ strings).
 - **Edit** (toggle Edit or press `E`): click a note or beat in the tab, then:
   - click the fretboard to put a note on that string and fret; click the same note again (or right-click) to remove it
   - type a fret number (`0`-`24`), `Delete` removes the note; on phones and touch screens a 0-24 fret pad replaces typing
@@ -21,7 +21,8 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
   - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo; `?` (or Shortcuts) lists every shortcut
   - the edit bar shows when a bar is too long or too short
 - **New**: start a blank 8-bar tab in standard tuning.
-- **Library**: files you open and versions you save stay in this browser (IndexedDB). Nothing is uploaded.
+- **Library**: files you open and versions you save stay in this browser (IndexedDB).
+- **Google Drive backup**: in the Library, Back up copies your tabs to Google Drive through [Safe Place](https://dat5ngon.github.io/safe-place/) (folder `SafePlace/tab-player`, real `.gp`/`.gp5` files plus `library.json`); Restore brings them into another browser or device. Sign in to Safe Place first. Back up only adds and updates: removing a tab from the library keeps it in Drive.
 - **Download .gp**: export in Guitar Pro 7+ format (opens in Guitar Pro 7/8, TuxGuitar, MuseScore 4 and alphaTab). Older formats (`.gp5`) cannot be written.
 - **Offline and updates**: installable; the app shell, font and soundfont are cached by a service worker (HTTPS only). When a new version is published, a bar offers to reload into it.
 
@@ -45,6 +46,7 @@ Open `http://127.0.0.1:3017`.
 | `app.js` | alphaTab setup, loading, playback, editing with undo, selection overlay, library and mixer UI |
 | `fretboard.js` | SVG fretboard (`window.Fretboard`) |
 | `library.js` | IndexedDB file store (`window.TabLibrary`) |
+| `sync.js` | Google Drive backup and restore through the Safe Place iframe (`window.TabSync`) |
 | `sw.js` | cache-first service worker |
 | `vendor/alphatab/` | alphaTab 1.9.0 (MPL-2.0), Bravura font (OFL), Sonivox soundfont |
 

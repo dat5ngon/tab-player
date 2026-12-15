@@ -35,10 +35,12 @@
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   }
 
-  // entry: { id, name, title, artist, size, bytes (ArrayBuffer), addedAt, openedAt }
+  // entry: { id, name, title, artist, source, edited, size, bytes (ArrayBuffer), addedAt, updatedAt, openedAt }
+  // updatedAt is when the content last changed (a restore passes the backup's value); backup compares it.
   async function put(entry) {
     const now = Date.now();
     const rec = Object.assign({ id: newId(), addedAt: now }, entry, { openedAt: now, size: entry.bytes.byteLength });
+    if (!rec.updatedAt) rec.updatedAt = now;
     await tx('readwrite', (s) => s.put(rec));
     return rec;
   }

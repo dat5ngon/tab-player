@@ -1023,8 +1023,69 @@
     const d = $(id);
     d.hidden = on === undefined ? !d.hidden : !on;
     $(id === 'library' ? 'btnLibrary' : 'btnTracks').setAttribute('aria-expanded', String(!d.hidden));
-    if (id === 'library' && !d.hidden) renderLibrary();
+    if (id === 'library' && !d.hidden) {
+      renderLibrary();
+      if (!$('btnBackup').disabled) showLastBackup();
+    }
   }
+
+  // ---------- Google Drive backup (Safe Place) ----------
+
+  const fmtWhen = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  function cloudStatus(text, isError, withSignIn) {
+    const p = $('cloudStatus');
+    p.textContent = (isError ? 'Error: ' : '') + text;
+    p.classList.toggle('error', !!isError);
+    if (withSignIn) {
+      const a = document.createElement('a');
+      a.href = window.TabSync.SAFE_PLACE_URL;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = 'Sign in to Safe Place';
+      p.append(' ', a, ', then try again.');
+    }
+  }
+
+  function showLastBackup() {
+    const t = parseInt(localStorage.getItem('tabPlayerLastBackup') || '0', 10);
+    cloudStatus(t ? 'Last backup: ' + fmtWhen(t) : 'Not backed up yet.');
+  }
+
+  async function runCloud(kind) {
+    const buttons = [$('btnBackup'), $('btnRestore')];
+    buttons.forEach((b) => { b.disabled = true; });
+    const verb = kind === 'backup' ? 'Backing up' : 'Restoring';
+    cloudStatus('Connecting to Safe Place...');
+    const progress = (done, total) => { if (total) cloudStatus(verb + ' ' + done + ' of ' + total + '...'); };
+    try {
+      if (kind === 'backup') {
+        const r = await window.TabSync.backup(progress);
+        localStorage.setItem('tabPlayerLastBackup', String(Date.now()));
+        cloudStatus((r.uploaded ? 'Backed up ' + r.uploaded + ' file' + (r.uploaded === 1 ? '' : 's') : 'Everything was already backed up') + '. ' + r.total + ' in Google Drive. Last backup: ' + fmtWhen(Date.now()));
+      } else {
+        const r = await window.TabSync.restore(progress);
+        if (r.empty) cloudStatus('There is no backup yet. Use Back up on the device that has your tabs.');
+        else {
+          const parts = [];
+          if (r.added) parts.push(r.added + ' added');
+          if (r.updated) parts.push(r.updated + ' updated');
+          if (r.missing) parts.push(r.missing + ' missing in Drive');
+          cloudStatus(parts.length ? 'Restored: ' + parts.join(', ') + '.' : 'This browser already has every file in the backup.');
+        }
+        renderLibrary();
+        renderRecent();
+      }
+    } catch (e) {
+      if (e && e.auth) cloudStatus('You are not signed in to Safe Place (or the sign-in expired).', true, true);
+      else cloudStatus(errText(e), true);
+    } finally {
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  $('btnBackup').onclick = () => runCloud('backup');
+  $('btnRestore').onclick = () => runCloud('restore');
 
   // the three most recent files on the start screen
   async function renderRecent() {

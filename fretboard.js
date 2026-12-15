@@ -6,9 +6,7 @@
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const INLAYS = [3, 5, 7, 9, 15, 17, 19, 21];
   const DOUBLE_INLAYS = [12, 24];
-  const OPEN_W = 60;
-  const MIN_FRET_W = 36; // below this the board scrolls sideways (phones)
-  const MAX_FRET_W = 64;
+  const RIGHT_PAD = 6;
 
   function noteName(midi) {
     return NOTE_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
@@ -34,23 +32,38 @@
       this.cursorString = 0;
       this.editable = false;
       this.fretW = 52;
+      this.openW = 60;
       this.focus = { string: 1, fret: 0 }; // keyboard position
       this.build();
-      // fit the width of the panel; rebuild only when the fret width changes
+      // always span the full width of the panel; rebuild when the width changes
       if (window.ResizeObserver) {
         let t = 0;
         new ResizeObserver(() => {
           clearTimeout(t);
-          t = setTimeout(() => { if (this.calcFretW() !== this.fretW) this.build(); }, 80);
+          t = setTimeout(() => { if (Math.abs(this.calcFretW() - this.fretW) > 0.5) this.build(); }, 60);
         }).observe(this.scroller);
       }
     }
 
     get strings() { return this.tuning.length; }
 
+    // The open-string column narrows on small screens; the frets share the rest of the width.
     calcFretW() {
-      const avail = (this.scroller.clientWidth || 1300) - 24 - OPEN_W - 12;
-      return Math.max(MIN_FRET_W, Math.min(MAX_FRET_W, Math.floor(avail / this.frets)));
+      const cs = getComputedStyle(this.scroller);
+      const inner = (this.scroller.clientWidth || 1300) - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
+      this.openW = inner < 700 ? 34 : 60;
+      return Math.max(8, (inner - this.openW - RIGHT_PAD) / this.frets);
+    }
+
+    // sizes that follow the fret width so marks never overlap on narrow boards
+    sizes() {
+      const w = this.fretW;
+      return {
+        markR: Math.max(5, Math.min(11, w * 0.42)),
+        font: Math.max(7, Math.min(11, w * 0.4)),
+        inlayR: Math.max(2.5, Math.min(6, w * 0.22)),
+        numEvery: w < 18 ? 'inlays' : 'all',
+      };
     }
 
     setTuning(tuning, capo) {
@@ -76,14 +89,14 @@
     geometry() {
       const n = this.strings;
       const fretW = this.fretW, top = 16, gap = 26;
-      const width = OPEN_W + this.frets * fretW + 12;
+      const width = this.openW + this.frets * fretW + RIGHT_PAD;
       const height = top * 2 + gap * Math.max(n - 1, 1) + 18;
-      return { n, openW: OPEN_W, fretW, top, gap, width, height };
+      return { n, openW: this.openW, fretW, top, gap, width, height };
     }
 
     // x center of a fret cell; fret 0 sits left of the nut
     fretX(f) {
-      return f === 0 ? OPEN_W / 2 : OPEN_W + (f - 0.5) * this.fretW;
+      return f === 0 ? this.openW / 2 : this.openW + (f - 0.5) * this.fretW;
     }
 
     // y of a string; string n (highest) at the top
@@ -104,6 +117,7 @@
         return;
       }
       const g = this.geometry();
+      const z = this.sizes();
       const svg = el('svg', {
         viewBox: `0 0 ${g.width} ${g.height}`, width: g.width, height: g.height, class: 'fb-svg',
         role: 'application', 'aria-roledescription': 'fretboard', 'aria-label': 'Fretboard',
@@ -114,17 +128,20 @@
       el('rect', { x: g.openW, y: boardTop, width: this.frets * g.fretW, height: boardBottom - boardTop, class: 'fb-wood', rx: 3 }, svg);
 
       const midY = (boardTop + boardBottom) / 2;
-      for (const f of INLAYS) if (f <= this.frets) el('circle', { cx: this.fretX(f), cy: midY, r: 6, class: 'fb-inlay' }, svg);
+      for (const f of INLAYS) if (f <= this.frets) el('circle', { cx: this.fretX(f), cy: midY, r: z.inlayR, class: 'fb-inlay' }, svg);
       for (const f of DOUBLE_INLAYS) if (f <= this.frets) {
-        el('circle', { cx: this.fretX(f), cy: midY - g.gap, r: 6, class: 'fb-inlay' }, svg);
-        el('circle', { cx: this.fretX(f), cy: midY + g.gap, r: 6, class: 'fb-inlay' }, svg);
+        el('circle', { cx: this.fretX(f), cy: midY - g.gap, r: z.inlayR, class: 'fb-inlay' }, svg);
+        el('circle', { cx: this.fretX(f), cy: midY + g.gap, r: z.inlayR, class: 'fb-inlay' }, svg);
       }
 
       for (let f = 1; f <= this.frets; f++) {
         const x = g.openW + f * g.fretW;
         el('line', { x1: x, y1: boardTop, x2: x, y2: boardBottom, class: 'fb-fret' }, svg);
-        const t = el('text', { x: this.fretX(f), y: g.height - 4, class: 'fb-fretnum' }, svg);
-        t.textContent = f;
+        // on narrow boards number only the inlay frets
+        if (z.numEvery === 'all' || INLAYS.includes(f) || DOUBLE_INLAYS.includes(f) || f === 1) {
+          const t = el('text', { x: this.fretX(f), y: g.height - 4, class: 'fb-fretnum' }, svg);
+          t.textContent = f;
+        }
       }
       el('rect', { x: g.openW - 4, y: boardTop, width: 6, height: boardBottom - boardTop, class: 'fb-nut' }, svg);
 
@@ -140,17 +157,17 @@
         const y = this.stringY(s);
         const width = 0.8 + ((g.n - s) / Math.max(g.n - 1, 1)) * 2.6;
         el('line', { x1: g.openW, y1: y, x2: g.openW + this.frets * g.fretW, y2: y, class: 'fb-string', 'stroke-width': width.toFixed(2) }, svg);
-        const label = el('text', { x: 6, y: y + 4, class: 'fb-open' }, svg);
+        const label = el('text', { x: this.openW < 50 ? 3 : 6, y: y + 4, class: 'fb-open' }, svg);
         // the highest string is lowercase when it shares its name with the lowest (e over E)
         label.textContent = s === g.n && g.n > 1 && nameOf(s) === nameOf(1) ? nameOf(s).toLowerCase() : nameOf(s);
       }
 
       this.markLayer = el('g', {}, svg);
-      this.focusRing = el('circle', { r: 13, class: 'fb-focus' }, svg);
+      this.focusRing = el('circle', { r: z.markR + 2, class: 'fb-focus' }, svg);
       this.focusRing.style.display = 'none';
       this.hover = el('g', { class: 'fb-hover' }, svg);
-      el('circle', { r: 10 }, this.hover);
-      this.hoverText = el('text', { y: 4 }, this.hover);
+      el('circle', { r: z.markR - 1 }, this.hover);
+      this.hoverText = el('text', { y: z.font * 0.36, 'font-size': z.font }, this.hover);
       this.hover.style.display = 'none';
 
       svg.addEventListener('pointermove', (e) => this.onMove(e));
@@ -253,6 +270,7 @@
       this.markLayer.innerHTML = '';
       this.cursorLayer.innerHTML = '';
       const g = this.geometry();
+      const z = this.sizes();
       if (this.cursorString >= 1 && this.cursorString <= g.n) {
         const y = this.stringY(this.cursorString);
         el('rect', { x: 0, y: y - g.gap / 2 + 2, width: g.width, height: g.gap - 4, rx: 4, class: 'fb-cursor' }, this.cursorLayer);
@@ -260,8 +278,8 @@
       for (const m of this.marks) {
         if (m.string < 1 || m.string > g.n) continue;
         const grp = el('g', { class: 'fb-mark fb-' + (m.kind || 'play'), transform: `translate(${this.fretX(Math.min(m.fret, this.frets))},${this.stringY(m.string)})` }, this.markLayer);
-        el('circle', { r: 11 }, grp);
-        const t = el('text', { y: 4 }, grp);
+        el('circle', { r: z.markR }, grp);
+        const t = el('text', { y: z.font * 0.36, 'font-size': z.font }, grp);
         t.textContent = m.dead ? 'x' : noteName(this.pitch(m.string, m.fret)).replace(/-?\d+$/, '');
       }
     }

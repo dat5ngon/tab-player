@@ -60,7 +60,16 @@
         <h2>Library</h2>
         <button class="icon-btn" id="btnCloseLibrary" aria-label="Close library">&times;</button>
       </div>
-      <p class="hint">Files you open are kept in this browser only.</p>
+      <p class="hint">Files you open are kept in this browser. Back them up to Google Drive to use them on other devices.</p>
+      <section class="cloud" aria-labelledby="cloudTitle">
+        <h3 id="cloudTitle">Google Drive backup</h3>
+        <p class="hint">Through <a href="../safe-place/" target="_blank" rel="noopener">Safe Place</a>, into SafePlace/tab-player.</p>
+        <div class="cloud-actions">
+          <button class="btn small" id="btnBackup">Back up</button>
+          <button class="btn small" id="btnRestore">Restore</button>
+        </div>
+        <p class="cloud-status" id="cloudStatus" role="status" aria-live="polite"></p>
+      </section>
       <ul class="lib-list" id="libList"></ul>
     </aside>
 
@@ -200,6 +209,7 @@
   <script src="vendor/alphatab/alphaTab.min.js"></script>
   <script src="fretboard.js"></script>
   <script src="library.js"></script>
+  <script src="sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
