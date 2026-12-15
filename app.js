@@ -46,14 +46,18 @@
     },
   });
 
-  const fretboard = new window.Fretboard($('fretboard'), { frets: MAX_FRET, onPick: onFretPick });
+  const fretboard = new window.Fretboard($('fretboard'), { frets: MAX_FRET, onPick: onFretPick, scroller: $('fretScroll') });
 
   // ---------- helpers ----------
 
+  // Shown in the toolbar, or on the start screen while no song is open. Errors are not told by color alone.
   function setStatus(text, isError) {
-    const s = $('status');
-    s.textContent = text || '';
-    s.classList.toggle('error', !!isError);
+    const msg = text && isError && !/^Error:/.test(text) ? 'Error: ' + text : (text || '');
+    for (const id of ['status', 'emptyStatus']) {
+      const s = $(id);
+      s.textContent = msg;
+      s.classList.toggle('error', !!isError);
+    }
   }
 
   function fmtTime(ms) {
@@ -85,6 +89,7 @@
   function setDirty(on) {
     state.dirty = on;
     $('btnSave').disabled = !state.score || !on;
+    $('dirtyMark').hidden = !on;
     document.title = (on ? '* ' : '') + (state.score && state.score.title ? state.score.title + ' - ' : '') + 'Tab Player';
   }
 
@@ -318,6 +323,8 @@
     state.sel = null;
     state.activeBeats = [];
     $('empty').hidden = true;
+    document.body.classList.remove('no-score');
+    updateUndoButtons();
     $('songTitle').textContent = score.title || baseName(state.lib && state.lib.name) || 'Untitled';
     $('songArtist').textContent = [score.artist, score.album].filter(Boolean).join(' - ') || (state.lib ? state.lib.name : '');
     $('btnDownload').disabled = false;
@@ -409,21 +416,28 @@
 
   // ---------- player ----------
 
+  // the play button shows a progress ring while the sounds load
   api.soundFontLoad.on((e) => {
-    $('loadInfo').textContent = 'Sounds ' + Math.round((e.loaded / e.total) * 100) + '%';
+    const pct = e.total ? Math.round((e.loaded / e.total) * 100) : 0;
+    const b = $('btnPlay');
+    b.style.setProperty('--p', pct);
+    b.title = 'Loading sounds ' + pct + '%';
+    b.setAttribute('aria-label', 'Loading sounds, ' + pct + ' percent');
   });
 
   api.playerReady.on(() => {
-    $('loadInfo').textContent = '';
-    $('btnPlay').disabled = false;
+    const b = $('btnPlay');
+    b.disabled = false;
+    b.classList.add('ready');
+    b.title = 'Play / pause (Space)';
+    b.setAttribute('aria-label', 'Play');
     $('btnStop').disabled = false;
   });
 
   api.playerStateChanged.on((e) => {
     state.playing = e.state === 1;
-    const b = $('btnPlay');
-    b.innerHTML = state.playing ? '&#10074;&#10074;' : '&#9654;';
-    b.setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+    $('playIcon').innerHTML = state.playing ? '&#10074;&#10074;' : '&#9654;';
+    $('btnPlay').setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
     if (!state.playing) updateFretboard();
   });
 
@@ -443,14 +457,23 @@
     $('speedLabel').textContent = v + '%';
     api.playbackSpeed = v / 100;
   };
-  $('metronome').onchange = (e) => { api.metronomeVolume = e.target.checked ? 1 : 0; };
-  $('countIn').onchange = (e) => { api.countInVolume = e.target.checked ? 1 : 0; };
-  $('loop').onchange = (e) => { api.isLooping = e.target.checked; };
-  $('follow').onchange = (e) => {
-    api.settings.player.scrollMode = e.target.checked ? AT.ScrollMode.Continuous : AT.ScrollMode.Off;
+  // toggle buttons (aria-pressed)
+  function bindToggle(id, fn) {
+    const b = $(id);
+    b.addEventListener('click', () => {
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', String(on));
+      fn(on);
+    });
+  }
+  bindToggle('metronome', (on) => { api.metronomeVolume = on ? 1 : 0; });
+  bindToggle('countIn', (on) => { api.countInVolume = on ? 1 : 0; });
+  bindToggle('loop', (on) => { api.isLooping = on; });
+  bindToggle('follow', (on) => {
+    api.settings.player.scrollMode = on ? AT.ScrollMode.Continuous : AT.ScrollMode.Off;
     api.updateSettings();
-  };
-  $('showFret').onchange = (e) => { $('fretPanel').hidden = !e.target.checked; };
+  });
+  bindToggle('showFret', (on) => { $('fretPanel').hidden = !on; });
 
   // ---------- view ----------
 
@@ -499,7 +522,9 @@
     if (!state.editing || !state.sel) return;
     if (state.playing) api.pause();
     state.sel.string = string;
-    if (remove) {
+    // clicking the note that is already there removes it (the touch way to delete)
+    const existing = noteOn(state.sel.beat, string);
+    if (remove || (existing && existing.fret === fret)) {
       exec(opSetFret(state.sel.beat, string, null));
     } else {
       exec(opSetFret(state.sel.beat, string, fret));
@@ -511,8 +536,9 @@
 
   function setEditing(on) {
     state.editing = on;
-    $('editToggle').checked = on;
+    $('editToggle').setAttribute('aria-pressed', String(on));
     $('editBar').hidden = !on;
+    if (on && !localStorage.getItem('tabPlayerEditHint')) $('editHint').hidden = false;
     document.body.classList.toggle('editing', on);
     fretboard.setEditable(on && isStringed(currentStaff()));
     if (on && state.score && !state.sel) {
@@ -585,7 +611,36 @@
     api.loadMidiForScore();
     updateFretboard();
     updateEditInfo();
+    updateUndoButtons();
   }
+
+  function updateUndoButtons() {
+    $('btnUndo').disabled = !state.undo.length;
+    $('btnRedo').disabled = !state.redo.length;
+  }
+
+  // Fret buttons 0-24 for touch screens (no keyboard to type a fret number)
+  function buildFretPad() {
+    const pad = $('fretPad');
+    for (let f = 0; f <= MAX_FRET; f++) {
+      const b = document.createElement('button');
+      b.className = 'btn small fret-key';
+      b.textContent = f;
+      b.setAttribute('aria-label', 'Fret ' + f);
+      b.addEventListener('click', () => {
+        if (!state.sel || !isStringed(currentStaff())) return;
+        exec(opSetFret(state.sel.beat, state.sel.string, f));
+        previewNote();
+      });
+      pad.appendChild(b);
+    }
+  }
+  buildFretPad();
+
+  $('btnHintClose').onclick = () => {
+    $('editHint').hidden = true;
+    localStorage.setItem('tabPlayerEditHint', '1');
+  };
 
   function previewNote() {
     if (!state.sel || !api.isReadyForPlayback) return;
@@ -740,7 +795,10 @@
     if (cmd === 'addbar') return exec(opAddBar());
     if (!state.sel) return;
     const beat = state.sel.beat;
-    if (cmd === 'dur+') exec(opDuration(beat, true));
+    if (cmd === 'prev') { if (beat.previousBeat) selectBeat(beat.previousBeat, state.sel.string, true); }
+    else if (cmd === 'next') { if (beat.nextBeat) selectBeat(beat.nextBeat, state.sel.string, true); }
+    else if (cmd === 'delnote') exec(opSetFret(beat, state.sel.string, null));
+    else if (cmd === 'dur+') exec(opDuration(beat, true));
     else if (cmd === 'dur-') exec(opDuration(beat, false));
     else if (cmd === 'insert') exec(opInsertBeat(beat));
     else if (cmd === 'delbeat') exec(opDeleteBeat(beat));
@@ -750,7 +808,8 @@
     b.addEventListener('click', () => command(b.dataset.cmd));
   });
 
-  $('editToggle').onchange = (e) => setEditing(e.target.checked);
+  $('editToggle').onclick = () => setEditing(!state.editing);
+  $('btnHelp').onclick = () => $('helpDialog').showModal();
 
   // ---------- selection drawing ----------
 
@@ -823,8 +882,12 @@
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     if (t && (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.type !== 'range' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    if (document.querySelector('dialog[open]')) return;
+    // Space and Enter on a focused button press that button
+    if (t && t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
     const ctrl = e.ctrlKey || e.metaKey;
 
+    if (e.key === '?') { e.preventDefault(); $('helpDialog').showModal(); return; }
     if (e.key === ' ' && state.score) { e.preventDefault(); api.playPause(); return; }
     if ((e.key === 'e' || e.key === 'E') && !ctrl && state.score) { setEditing(!state.editing); return; }
     if (!state.editing || !state.score) return;
@@ -959,7 +1022,29 @@
   function toggleDrawer(id, on) {
     const d = $(id);
     d.hidden = on === undefined ? !d.hidden : !on;
+    $(id === 'library' ? 'btnLibrary' : 'btnTracks').setAttribute('aria-expanded', String(!d.hidden));
     if (id === 'library' && !d.hidden) renderLibrary();
+  }
+
+  // the three most recent files on the start screen
+  async function renderRecent() {
+    let items = [];
+    try { items = (await window.TabLibrary.list()).slice(0, 3); } catch (e) { items = []; }
+    const list = $('recentList');
+    list.innerHTML = '';
+    $('recent').hidden = !items.length;
+    for (const it of items) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.className = 'recent-item';
+      b.textContent = it.name + (it.edited ? ' (edited)' : '');
+      b.onclick = async () => {
+        const rec = await window.TabLibrary.touch(it.id);
+        if (rec) openBytes(rec.bytes, { id: rec.id, name: rec.name, edited: !!rec.edited });
+      };
+      li.appendChild(b);
+      list.appendChild(li);
+    }
   }
 
   $('btnLibrary').onclick = () => toggleDrawer('library');
@@ -975,6 +1060,10 @@
     e.target.value = '';
   };
   $('btnNew').onclick = newBlankTab;
+  $('btnOpen').onclick = () => $('fileInput').click();
+  $('emptyOpen').onclick = () => $('fileInput').click();
+  $('emptyLink').onclick = () => $('btnLink').click();
+  $('emptyNew').onclick = newBlankTab;
 
   let dragDepth = 0;
   window.addEventListener('dragenter', (e) => {
@@ -997,11 +1086,40 @@
 
   // ---------- service worker ----------
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* offline support is optional */ });
+  // A new version installs in the background and waits; the update bar lets the user reload into it.
+  // Registers on HTTPS only (add ?sw to test on localhost).
+  function watchForUpdates(reg) {
+    const offer = (worker) => {
+      if (!worker || !navigator.serviceWorker.controller) return; // first install: nothing to update
+      $('updateBar').hidden = false;
+      $('btnUpdate').onclick = () => worker.postMessage({ type: 'skip-waiting' });
+    };
+    if (reg.waiting) offer(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      if (!w) return;
+      w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
+    });
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloading) return;
+      reloading = true;
+      location.reload();
+    });
+    // look for a new version when the app comes back to the foreground
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+    });
+  }
+  $('btnUpdateLater').onclick = () => { $('updateBar').hidden = true; };
+
+  const swAllowed = location.protocol === 'https:' || new URLSearchParams(location.search).has('sw');
+  if ('serviceWorker' in navigator && swAllowed) {
+    navigator.serviceWorker.register('sw.js').then(watchForUpdates).catch(() => { /* offline support is optional */ });
   }
 
   fretboard.show([], 0);
+  renderRecent();
   openFromQuery();
   window.tabPlayer = { api, state }; // for debugging from the console
 })();

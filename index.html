@@ -9,28 +9,34 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="no-score">
+  <div class="update-bar" id="updateBar" role="status" hidden>
+    <span>A new version of Tab Player is available.</span>
+    <button class="btn small primary" id="btnUpdate">Reload</button>
+    <button class="icon-btn" id="btnUpdateLater" aria-label="Later">&times;</button>
+  </div>
+
   <header class="topbar">
-    <button class="icon-btn" id="btnLibrary" title="Library" aria-label="Library">&#9776;</button>
+    <button class="btn lib-btn" id="btnLibrary" title="Your saved and opened tabs" aria-expanded="false" aria-controls="library">
+      <span aria-hidden="true">&#9776;</span> Library
+    </button>
     <div class="song">
-      <div class="song-title" id="songTitle">Tab Player</div>
-      <div class="song-artist" id="songArtist">Open a Guitar Pro file to start</div>
+      <div class="song-title"><span id="songTitle">Tab Player</span> <span class="dirty" id="dirtyMark" hidden><span aria-hidden="true">&#9679;</span> Unsaved</span></div>
+      <div class="song-artist" id="songArtist"></div>
     </div>
     <div class="top-actions">
-      <label class="btn" title="Open a Guitar Pro, MusicXML or alphaTex file">
-        Open
-        <input type="file" id="fileInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.gp8,.xml,.musicxml,.mxl,.capx,.tex" hidden>
-      </label>
+      <button class="btn primary" id="btnOpen" title="Open a Guitar Pro, MusicXML or alphaTex file">Open</button>
+      <input type="file" id="fileInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.gp8,.xml,.musicxml,.mxl,.capx,.tex" hidden>
       <button class="btn" id="btnLink" title="Open a tab file from a link">Link</button>
       <button class="btn" id="btnNew" title="Start a blank tab">New</button>
-      <button class="btn" id="btnSave" title="Save to the library" disabled>Save</button>
-      <button class="btn" id="btnDownload" title="Download as .gp (Guitar Pro 7+)" disabled>Download .gp</button>
+      <button class="btn score-only" id="btnSave" title="Save your changes in this browser's library" disabled>Save<span class="wide"> to library</span></button>
+      <button class="btn score-only" id="btnDownload" title="Download as a .gp file (Guitar Pro 7 and later)">Download .gp</button>
     </div>
   </header>
 
-  <div class="toolbar">
-    <select id="trackSelect" aria-label="Track" disabled></select>
-    <button class="btn small" id="btnTracks" title="Mute and solo tracks" disabled>Mixer</button>
+  <div class="toolbar score-only">
+    <select id="trackSelect" aria-label="Track"></select>
+    <button class="btn small" id="btnTracks" title="Mute, solo and set the volume of each track" aria-expanded="false" aria-controls="mixer">Mixer</button>
     <select id="viewSelect" aria-label="Notation">
       <option value="Tab">Tab</option>
       <option value="ScoreTab">Tab + notation</option>
@@ -43,24 +49,25 @@
       <option value="1.2">120%</option>
       <option value="1.5">150%</option>
     </select>
-    <label class="toggle" title="Edit notes (E)"><input type="checkbox" id="editToggle"> <span>Edit</span></label>
-    <span class="status" id="status"></span>
+    <button class="btn small toggle-btn" id="editToggle" aria-pressed="false" title="Edit notes (E)">Edit</button>
+    <button class="btn small" id="btnHelp" title="Keyboard shortcuts (?)" aria-haspopup="dialog">Shortcuts</button>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
   </div>
 
   <main class="main">
-    <aside class="drawer" id="library" hidden>
+    <aside class="drawer" id="library" hidden aria-label="Library">
       <div class="drawer-head">
         <h2>Library</h2>
-        <button class="icon-btn" id="btnCloseLibrary" aria-label="Close">&times;</button>
+        <button class="icon-btn" id="btnCloseLibrary" aria-label="Close library">&times;</button>
       </div>
       <p class="hint">Files you open are kept in this browser only.</p>
       <ul class="lib-list" id="libList"></ul>
     </aside>
 
-    <aside class="drawer right" id="mixer" hidden>
+    <aside class="drawer right" id="mixer" hidden aria-label="Mixer">
       <div class="drawer-head">
         <h2>Mixer</h2>
-        <button class="icon-btn" id="btnCloseMixer" aria-label="Close">&times;</button>
+        <button class="icon-btn" id="btnCloseMixer" aria-label="Close mixer">&times;</button>
       </div>
       <ul class="mix-list" id="mixList"></ul>
     </aside>
@@ -71,44 +78,68 @@
         <div class="sel-box" id="selBox" hidden></div>
       </div>
       <div class="empty" id="empty">
-        <h1>Drop a tab file here</h1>
-        <p>Guitar Pro 3 to 8 (.gp3 .gp4 .gp5 .gpx .gp), MusicXML or alphaTex.</p>
-        <p>Or press <b>New</b> to write your own tab.</p>
+        <h1>Play and edit guitar tabs</h1>
+        <p class="empty-sub">Guitar Pro 3 to 8 (.gp3 .gp4 .gp5 .gpx .gp), MusicXML or alphaTex</p>
+        <div class="empty-actions">
+          <button class="btn primary big-btn" id="emptyOpen">Open a file</button>
+          <button class="btn big-btn" id="emptyLink">Open a link</button>
+          <button class="btn big-btn" id="emptyNew">New tab</button>
+        </div>
+        <p class="empty-drop">or drop a file anywhere on this page</p>
+        <p class="empty-status" id="emptyStatus" role="status" aria-live="polite"></p>
+        <div class="recent" id="recent" hidden>
+          <h2>Recent</h2>
+          <ul id="recentList"></ul>
+        </div>
       </div>
     </div>
   </main>
 
-  <section class="editbar" id="editBar" hidden>
-    <span class="edit-info" id="editInfo">Click a note or beat in the tab</span>
-    <div class="edit-actions">
-      <button class="btn small" data-cmd="dur-" title="Longer note (-)">&minus; dur</button>
-      <button class="btn small" data-cmd="dur+" title="Shorter note (+)">+ dur</button>
-      <button class="btn small" data-cmd="insert" title="Insert a rest after this beat (Insert)">Insert beat</button>
-      <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)">Delete beat</button>
-      <button class="btn small" data-cmd="addbar" title="Add a bar at the end">Add bar</button>
-      <button class="btn small" data-cmd="undo" title="Undo (Ctrl+Z)">Undo</button>
-      <button class="btn small" data-cmd="redo" title="Redo (Ctrl+Y)">Redo</button>
+  <section class="editbar" id="editBar" hidden aria-label="Edit">
+    <div class="edit-row">
+      <span class="edit-info" id="editInfo" aria-live="polite">Click a note or beat in the tab</span>
+      <div class="edit-actions">
+        <button class="btn small" data-cmd="prev" title="Previous beat (Left)" aria-label="Previous beat">&#9664;</button>
+        <button class="btn small" data-cmd="next" title="Next beat (Right)" aria-label="Next beat">&#9654;</button>
+        <button class="btn small" data-cmd="delnote" title="Remove the selected note (Delete)">Remove note</button>
+        <button class="btn small" data-cmd="dur-" title="Make the beat longer, e.g. 1/8 to 1/4 (-)">Longer</button>
+        <button class="btn small" data-cmd="dur+" title="Make the beat shorter, e.g. 1/4 to 1/8 (+)">Shorter</button>
+        <button class="btn small" data-cmd="insert" title="Insert a rest after this beat (Insert)">Insert beat</button>
+        <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)">Delete beat</button>
+        <button class="btn small" data-cmd="addbar" title="Add a bar at the end">Add bar</button>
+        <button class="btn small" data-cmd="undo" id="btnUndo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+        <button class="btn small" data-cmd="redo" id="btnRedo" title="Redo (Ctrl+Y)" disabled>Redo</button>
+      </div>
     </div>
+    <div class="edit-hint" id="editHint" hidden>
+      <span>Click a note in the tab, then click the fretboard or type a fret number. Click a fretboard note again to remove it.</span>
+      <button class="icon-btn" id="btnHintClose" aria-label="Dismiss hint">&times;</button>
+    </div>
+    <div class="fret-pad" id="fretPad" role="group" aria-label="Fret number for the selected string"></div>
   </section>
 
-  <section class="fretpanel" id="fretPanel">
-    <div class="fret-scroll"><div id="fretboard"></div></div>
+  <section class="fretpanel score-only" id="fretPanel" aria-label="Fretboard">
+    <div class="fret-scroll" id="fretScroll"><div id="fretboard"></div></div>
   </section>
 
-  <footer class="player">
-    <button class="icon-btn big" id="btnPlay" title="Play / pause (Space)" aria-label="Play" disabled>&#9654;</button>
+  <footer class="player score-only">
+    <button class="play-btn" id="btnPlay" title="Loading sounds..." aria-label="Loading sounds" disabled>
+      <span class="play-ring" id="playRing" aria-hidden="true"></span>
+      <span class="play-icon" id="playIcon" aria-hidden="true">&#9654;</span>
+    </button>
     <button class="icon-btn" id="btnStop" title="Stop" aria-label="Stop" disabled>&#9632;</button>
     <span class="time" id="time">0:00 / 0:00</span>
     <label class="speed" title="Playback speed">
       <span id="speedLabel">100%</span>
-      <input type="range" id="speed" min="25" max="200" step="5" value="100">
+      <input type="range" id="speed" min="25" max="200" step="5" value="100" aria-label="Playback speed">
     </label>
-    <label class="toggle" title="Metronome"><input type="checkbox" id="metronome"> <span>Metronome</span></label>
-    <label class="toggle" title="Count in before playing"><input type="checkbox" id="countIn"> <span>Count-in</span></label>
-    <label class="toggle" title="Loop the selection, or the whole song. Drag across the tab to select bars."><input type="checkbox" id="loop"> <span>Loop</span></label>
-    <label class="toggle" title="Scroll with the cursor"><input type="checkbox" id="follow" checked> <span>Follow</span></label>
-    <label class="toggle" title="Show the fretboard"><input type="checkbox" id="showFret" checked> <span>Fretboard</span></label>
-    <span class="load" id="loadInfo"></span>
+    <div class="player-toggles" role="group" aria-label="Practice options">
+      <button class="pill toggle-btn" id="metronome" aria-pressed="false" title="Metronome click on every beat">Metronome</button>
+      <button class="pill toggle-btn" id="countIn" aria-pressed="false" title="Count in one bar before playing">Count-in</button>
+      <button class="pill toggle-btn" id="loop" aria-pressed="false" title="Loop the selection, or the whole song. Drag across the tab to select bars.">Loop</button>
+      <button class="pill toggle-btn" id="follow" aria-pressed="true" title="Scroll the tab with the cursor">Follow</button>
+      <button class="pill toggle-btn" id="showFret" aria-pressed="true" title="Show the fretboard">Fretboard</button>
+    </div>
   </footer>
 
   <div class="drop" id="drop" hidden>Drop to open</div>
@@ -125,6 +156,45 @@
         <button type="submit" class="btn primary" id="linkOpen">Open</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <h2 id="helpTitle">Keyboard shortcuts</h2>
+    <div class="help-cols">
+      <section>
+        <h3>Playing</h3>
+        <dl>
+          <dt>Space</dt><dd>Play / pause</dd>
+          <dt>E</dt><dd>Turn editing on or off</dd>
+          <dt>?</dt><dd>This list</dd>
+        </dl>
+      </section>
+      <section>
+        <h3>Editing</h3>
+        <dl>
+          <dt>0 - 24</dt><dd>Fret on the selected string</dd>
+          <dt>Delete</dt><dd>Remove the note</dd>
+          <dt>Up / Down</dt><dd>Higher / lower string</dd>
+          <dt>Left / Right</dt><dd>Previous / next beat</dd>
+          <dt>+ / -</dt><dd>Shorter / longer beat</dd>
+          <dt>Insert</dt><dd>Insert a rest after the beat</dd>
+          <dt>Ctrl+Delete</dt><dd>Delete the beat</dd>
+          <dt>Enter</dt><dd>Play the beat</dd>
+          <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo</dd>
+          <dt>Esc</dt><dd>Stop editing</dd>
+        </dl>
+      </section>
+      <section>
+        <h3>Fretboard</h3>
+        <dl>
+          <dt>Click</dt><dd>Put a note there</dd>
+          <dt>Click a note</dt><dd>Remove it</dd>
+          <dt>Right-click</dt><dd>Remove the note on that string</dd>
+          <dt>Tab, then arrows</dt><dd>Move on the fretboard; Enter places, Delete removes</dd>
+        </dl>
+      </section>
+    </div>
+    <form method="dialog" class="dialog-actions"><button class="btn primary">Close</button></form>
   </dialog>
 
   <script src="vendor/alphatab/alphaTab.min.js"></script>

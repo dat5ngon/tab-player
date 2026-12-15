@@ -1,5 +1,6 @@
-// Cache-first app shell. Bump CACHE_NAME with every change to a cached file.
-const CACHE_NAME = 'tab-player-v3';
+// Cache-first app shell. A new version installs next to the old one and waits until the page
+// asks it to take over (the "Reload" button in the update bar). Bump CACHE_NAME with every change to a cached file.
+const CACHE_NAME = 'tab-player-v4';
 const SHELL = [
   './',
   'index.html',
@@ -19,7 +20,18 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // fetch fresh copies, not ones from the browser's HTTP cache
+  e.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+      // v1-v3 had no update bar, so their pages cannot ask to switch: take over directly once
+      .then(() => caches.keys())
+      .then((keys) => { if (keys.some((k) => /^tab-player-v[1-3]$/.test(k))) return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'skip-waiting') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {

@@ -12,16 +12,18 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
 - **View**: tab, tab + notation, or notation only; zoom 70-150%.
 - **Fretboard**: shows the notes of the current beat while playing or after a click, tuning and capo aware (4 to 8+ strings).
 - **Edit** (toggle Edit or press `E`): click a note or beat in the tab, then:
-  - click the fretboard to put a note on that string and fret (right-click removes it)
-  - type a fret number (`0`-`24`), `Delete` removes the note
+  - click the fretboard to put a note on that string and fret; click the same note again (or right-click) to remove it
+  - type a fret number (`0`-`24`), `Delete` removes the note; on phones and touch screens a 0-24 fret pad replaces typing
+  - the edit bar has buttons for every action (previous/next beat, Remove note, Longer/Shorter, insert/delete beat, add bar, undo/redo)
+  - the fretboard works from the keyboard too: Tab to it, arrows move, Enter places, Delete removes
   - `Up`/`Down` change string, `Left`/`Right` move between beats
   - `+`/`-` shorter/longer note, `Insert` adds a rest after the beat, `Ctrl+Delete` deletes the beat, Add bar appends a bar
-  - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo
+  - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo; `?` (or Shortcuts) lists every shortcut
   - the edit bar shows when a bar is too long or too short
 - **New**: start a blank 8-bar tab in standard tuning.
 - **Library**: files you open and versions you save stay in this browser (IndexedDB). Nothing is uploaded.
 - **Download .gp**: export in Guitar Pro 7+ format (opens in Guitar Pro 7/8, TuxGuitar, MuseScore 4 and alphaTab). Older formats (`.gp5`) cannot be written.
-- **Offline**: installable; the app shell, font and soundfont are cached by a service worker (HTTPS only).
+- **Offline and updates**: installable; the app shell, font and soundfont are cached by a service worker (HTTPS only). When a new version is published, a bar offers to reload into it.
 
 ## Usage
 
