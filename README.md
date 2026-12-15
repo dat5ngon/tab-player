@@ -10,7 +10,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
 - **Play**: all tracks play through a built-in General MIDI soundfont. Play/pause, stop, speed 25-200%, metronome, count-in, loop, follow cursor. Drag across the tab to select bars to loop.
 - **Tracks**: pick the track to show; the Mixer mutes, solos and sets the volume per track.
 - **View**: tab, tab + notation, or notation only; zoom 70-150%.
-- **Fretboard**: always spans the full width with all 24 frets; shows the notes of the current beat while playing or after a click, tuning and capo aware (4 to 8+ strings).
+- **Fretboard**: always spans the long edge with all 24 frets: across the bottom, or on portrait phones as a vertical column beside the score (nut at the top, low string on the left). **Lock rotation** keeps the current direction when you turn the phone (in the installed app on Android it also locks the screen); shows the notes of the current beat while playing or after a click, tuning and capo aware (4 to 8+ strings).
 - **Edit** (toggle Edit or press `E`): click a note or beat in the tab, then:
   - click the fretboard to put a note on that string and fret; click the same note again (or right-click) to remove it
   - type a fret number (`0`-`24`), `Delete` removes the note; on phones and touch screens a 0-24 fret pad replaces typing

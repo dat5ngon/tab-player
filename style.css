@@ -416,3 +416,35 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 .cloud-actions { display: flex; gap: 8px; }
 .cloud-status { font-size: 13px; color: var(--muted); margin: 8px 0 0; min-height: 1em; }
 .cloud-status.error { color: var(--danger); }
+
+/* vertical fretboard: a column beside the score (portrait phones, or locked) */
+body.fb-vertical .main > .fretpanel {
+  order: 1;
+  flex: 0 0 auto;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+  display: flex;
+}
+body.fb-vertical .main > .fretpanel[hidden] { display: none !important; }
+body.fb-vertical .fret-scroll { height: 100%; padding: 6px 4px; }
+body.fb-vertical .drawer.right { order: 2; }
+
+/* short screens (landscape phones): keep room for the score */
+@media (max-height: 500px) {
+  .edit-hint, .fret-pad { display: none !important; }
+  .topbar, .toolbar, .editbar, .player { padding-top: 3px; padding-bottom: 3px; }
+  .song-artist { display: none; }
+  .btn { padding: 4px 9px; }
+  .player { gap: 8px; }
+  .play-btn { width: 36px; height: 36px; font-size: 15px; }
+  .play-btn .play-ring { -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
+  .fret-scroll { padding-top: 2px; }
+  /* one row each, scrolling sideways instead of wrapping */
+  .edit-row, .edit-actions, .player, .player-toggles { flex-wrap: nowrap; }
+  .edit-row, .player { overflow-x: auto; scrollbar-width: thin; }
+  .edit-row > *, .player > * { flex-shrink: 0; }
+  .edit-info { min-width: 0; max-width: 45vw; flex-shrink: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .speed input { width: 70px; }
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; }
+  .toolbar > * { flex-shrink: 0; }
+}

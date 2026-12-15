@@ -33,34 +33,49 @@
       this.editable = false;
       this.fretW = 52;
       this.openW = 60;
+      this.gap = 26;          // distance between strings
+      this.vertical = false;  // nut at the top, low string on the left (portrait phones)
       this.focus = { string: 1, fret: 0 }; // keyboard position
       this.build();
-      // always span the full width of the panel; rebuild when the width changes
+      // always span the long edge of the panel; rebuild when it changes
       if (window.ResizeObserver) {
         let t = 0;
         new ResizeObserver(() => {
           clearTimeout(t);
-          t = setTimeout(() => { if (Math.abs(this.calcFretW() - this.fretW) > 0.5) this.build(); }, 60);
+          t = setTimeout(() => {
+            const gap = this.gap;
+            if (Math.abs(this.calcFretW() - this.fretW) > 0.5 || gap !== this.gap) this.build();
+          }, 60);
         }).observe(this.scroller);
       }
     }
 
     get strings() { return this.tuning.length; }
 
-    // The open-string column narrows on small screens; the frets share the rest of the width.
+    // The frets share the long edge of the panel (its width, or its height when vertical).
     calcFretW() {
       const cs = getComputedStyle(this.scroller);
-      const inner = (this.scroller.clientWidth || 1300) - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
-      this.openW = inner < 700 ? 34 : 60;
+      const inner = this.vertical
+        ? (this.scroller.clientHeight || 600) - parseFloat(cs.paddingTop || 0) - parseFloat(cs.paddingBottom || 0)
+        : (this.scroller.clientWidth || 1300) - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
+      // short screens (landscape phones) get closer strings so the score keeps some height
+      this.gap = this.vertical ? 22 : (window.innerHeight < 500 ? 18 : 26);
+      this.openW = this.vertical ? 50 : (inner < 700 ? 34 : 60);
       return Math.max(8, (inner - this.openW - RIGHT_PAD) / this.frets);
+    }
+
+    setVertical(on) {
+      if (this.vertical === !!on) return;
+      this.vertical = !!on;
+      this.build();
     }
 
     // sizes that follow the fret width so marks never overlap on narrow boards
     sizes() {
       const w = this.fretW;
       return {
-        markR: Math.max(5, Math.min(11, w * 0.42)),
-        font: Math.max(7, Math.min(11, w * 0.4)),
+        markR: Math.max(5, Math.min(11, w * 0.42, this.gap * 0.45)),
+        font: Math.max(7, Math.min(11, w * 0.4, this.gap * 0.42)),
         inlayR: Math.max(2.5, Math.min(6, w * 0.22)),
         numEvery: w < 18 ? 'inlays' : 'all',
       };
@@ -88,7 +103,7 @@
 
     geometry() {
       const n = this.strings;
-      const fretW = this.fretW, top = 16, gap = 26;
+      const fretW = this.fretW, top = 16, gap = this.gap;
       const width = this.openW + this.frets * fretW + RIGHT_PAD;
       const height = top * 2 + gap * Math.max(n - 1, 1) + 18;
       return { n, openW: this.openW, fretW, top, gap, width, height };
@@ -101,7 +116,16 @@
 
     // y of a string; string n (highest) at the top
     stringY(s) {
-      return 16 + (this.strings - s) * 26;
+      return 16 + (this.strings - s) * this.gap;
+    }
+
+    // Text that stays upright when the board is turned: a group at (x, y), counter-rotated when vertical
+    text(parent, x, y, content, cls, size) {
+      const grp = el('g', { transform: `translate(${x},${y})` + (this.vertical ? ' rotate(-90)' : '') }, parent);
+      const t = el('text', { y: (size || 11) * 0.36, class: cls, 'text-anchor': 'middle' }, grp);
+      if (size) t.setAttribute('font-size', size);
+      t.textContent = content;
+      return t;
     }
 
     describe(s, fret) {
@@ -118,12 +142,15 @@
       }
       const g = this.geometry();
       const z = this.sizes();
-      const svg = el('svg', {
-        viewBox: `0 0 ${g.width} ${g.height}`, width: g.width, height: g.height, class: 'fb-svg',
+      const [vw, vh] = this.vertical ? [g.height, g.width] : [g.width, g.height];
+      const outer = el('svg', {
+        viewBox: `0 0 ${vw} ${vh}`, width: vw, height: vh, class: 'fb-svg' + (this.vertical ? ' fb-vertical' : ''),
         role: 'application', 'aria-roledescription': 'fretboard', 'aria-label': 'Fretboard',
         tabindex: this.editable ? '0' : '-1',
       }, this.host);
-      this.svg = svg;
+      this.svg = outer;
+      // everything is drawn horizontally; when vertical this quarter turn puts the nut at the top and the low string on the left
+      const svg = el('g', { transform: this.vertical ? `matrix(0 1 -1 0 ${g.height} 0)` : '' }, outer);
       const boardTop = g.top - 8, boardBottom = g.top + (g.n - 1) * g.gap + 8;
       el('rect', { x: g.openW, y: boardTop, width: this.frets * g.fretW, height: boardBottom - boardTop, class: 'fb-wood', rx: 3 }, svg);
 
@@ -139,8 +166,7 @@
         el('line', { x1: x, y1: boardTop, x2: x, y2: boardBottom, class: 'fb-fret' }, svg);
         // on narrow boards number only the inlay frets
         if (z.numEvery === 'all' || INLAYS.includes(f) || DOUBLE_INLAYS.includes(f) || f === 1) {
-          const t = el('text', { x: this.fretX(f), y: g.height - 4, class: 'fb-fretnum' }, svg);
-          t.textContent = f;
+          this.text(svg, this.fretX(f), g.height - 8, f, 'fb-fretnum');
         }
       }
       el('rect', { x: g.openW - 4, y: boardTop, width: 6, height: boardBottom - boardTop, class: 'fb-nut' }, svg);
@@ -157,9 +183,9 @@
         const y = this.stringY(s);
         const width = 0.8 + ((g.n - s) / Math.max(g.n - 1, 1)) * 2.6;
         el('line', { x1: g.openW, y1: y, x2: g.openW + this.frets * g.fretW, y2: y, class: 'fb-string', 'stroke-width': width.toFixed(2) }, svg);
-        const label = el('text', { x: this.openW < 50 ? 3 : 6, y: y + 4, class: 'fb-open' }, svg);
         // the highest string is lowercase when it shares its name with the lowest (e over E)
-        label.textContent = s === g.n && g.n > 1 && nameOf(s) === nameOf(1) ? nameOf(s).toLowerCase() : nameOf(s);
+        const name = s === g.n && g.n > 1 && nameOf(s) === nameOf(1) ? nameOf(s).toLowerCase() : nameOf(s);
+        this.text(svg, this.vertical ? 9 : (this.openW < 50 ? 8 : 11), y, name, 'fb-open', 12);
       }
 
       this.markLayer = el('g', {}, svg);
@@ -167,26 +193,26 @@
       this.focusRing.style.display = 'none';
       this.hover = el('g', { class: 'fb-hover' }, svg);
       el('circle', { r: z.markR - 1 }, this.hover);
-      this.hoverText = el('text', { y: z.font * 0.36, 'font-size': z.font }, this.hover);
+      this.hoverText = el('text', { y: z.font * 0.36, 'font-size': z.font, transform: this.vertical ? 'rotate(-90)' : '' }, this.hover);
       this.hover.style.display = 'none';
 
-      svg.addEventListener('pointermove', (e) => this.onMove(e));
-      svg.addEventListener('pointerleave', () => { this.hover.style.display = 'none'; });
-      svg.addEventListener('click', (e) => {
+      outer.addEventListener('pointermove', (e) => this.onMove(e));
+      outer.addEventListener('pointerleave', () => { this.hover.style.display = 'none'; });
+      outer.addEventListener('click', (e) => {
         this.hover.style.display = 'none';
         const pos = this.posFromEvent(e);
         if (pos && this.onPick) this.onPick(pos.string, pos.fret, e, false);
       });
-      svg.addEventListener('contextmenu', (e) => {
+      outer.addEventListener('contextmenu', (e) => {
         const pos = this.posFromEvent(e);
         if (pos && this.onPick && this.editable) { e.preventDefault(); this.onPick(pos.string, pos.fret, e, true); }
       });
-      svg.addEventListener('keydown', (e) => this.onKey(e));
-      svg.addEventListener('focus', () => {
+      outer.addEventListener('keydown', (e) => this.onKey(e));
+      outer.addEventListener('focus', () => {
         if (this.cursorString) this.focus.string = this.cursorString;
         this.moveFocus(0, 0);
       });
-      svg.addEventListener('blur', () => { this.focusRing.style.display = 'none'; });
+      outer.addEventListener('blur', () => { this.focusRing.style.display = 'none'; });
       this.drawMarks();
     }
 
@@ -202,8 +228,12 @@
       if (!this.svg) return null;
       const g = this.geometry();
       const r = this.svg.getBoundingClientRect();
-      const x = (e.clientX - r.left) * (g.width / r.width);
-      const y = (e.clientY - r.top) * (g.height / r.height);
+      const [vw, vh] = this.vertical ? [g.height, g.width] : [g.width, g.height];
+      const px = (e.clientX - r.left) * (vw / r.width);
+      const py = (e.clientY - r.top) * (vh / r.height);
+      // undo the quarter turn: screen down is along the frets, screen left is toward the low string
+      const x = this.vertical ? py : px;
+      const y = this.vertical ? g.height - px : py;
       const s = g.n - Math.round((y - g.top) / g.gap);
       if (s < 1 || s > g.n) return null;
       const fret = x < g.openW ? 0 : Math.floor((x - g.openW) / g.fretW) + 1;
@@ -224,10 +254,11 @@
     onKey(e) {
       if (!this.editable) return;
       const k = e.key;
-      if (k === 'ArrowLeft') this.moveFocus(0, -1);
-      else if (k === 'ArrowRight') this.moveFocus(0, 1);
-      else if (k === 'ArrowUp') this.moveFocus(1, 0);
-      else if (k === 'ArrowDown') this.moveFocus(-1, 0);
+      const v = this.vertical;
+      if (k === 'ArrowLeft') v ? this.moveFocus(-1, 0) : this.moveFocus(0, -1);
+      else if (k === 'ArrowRight') v ? this.moveFocus(1, 0) : this.moveFocus(0, 1);
+      else if (k === 'ArrowUp') v ? this.moveFocus(0, -1) : this.moveFocus(1, 0);
+      else if (k === 'ArrowDown') v ? this.moveFocus(0, 1) : this.moveFocus(-1, 0);
       else if (k === 'Home') this.moveFocus(0, -this.frets);
       else if (k === 'End') this.moveFocus(0, this.frets);
       else if (k === 'Enter' || k === ' ') { if (this.onPick) this.onPick(this.focus.string, this.focus.fret, e, false); }
@@ -279,7 +310,7 @@
         if (m.string < 1 || m.string > g.n) continue;
         const grp = el('g', { class: 'fb-mark fb-' + (m.kind || 'play'), transform: `translate(${this.fretX(Math.min(m.fret, this.frets))},${this.stringY(m.string)})` }, this.markLayer);
         el('circle', { r: z.markR }, grp);
-        const t = el('text', { y: z.font * 0.36, 'font-size': z.font }, grp);
+        const t = el('text', { y: z.font * 0.36, 'font-size': z.font, transform: this.vertical ? 'rotate(-90)' : '' }, grp);
         t.textContent = m.dead ? 'x' : noteName(this.pitch(m.string, m.fret)).replace(/-?\d+$/, '');
       }
     }

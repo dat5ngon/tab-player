@@ -475,6 +475,54 @@
   });
   bindToggle('showFret', (on) => { $('fretPanel').hidden = !on; });
 
+  // ---------- fretboard direction ----------
+  // Portrait phones get a vertical fretboard beside the score. "Lock rotation" keeps the current
+  // direction (localStorage tabPlayerFretLock = 'v' | 'h') and, where allowed, locks the screen too.
+
+  const portraitPhone = window.matchMedia('(orientation: portrait) and (max-width: 700px)');
+
+  function fretVertical() {
+    const lock = localStorage.getItem('tabPlayerFretLock');
+    if (lock === 'v') return true;
+    if (lock === 'h') return false;
+    return portraitPhone.matches;
+  }
+
+  function applyFretOrientation() {
+    const v = fretVertical();
+    const panel = $('fretPanel');
+    const main = document.querySelector('.main');
+    document.body.classList.toggle('fb-vertical', v);
+    if (v && panel.parentElement !== main) main.appendChild(panel);
+    if (!v && panel.parentElement === main) document.body.insertBefore(panel, document.querySelector('.player'));
+    fretboard.setVertical(v);
+    updateFretboard();
+  }
+
+  // Browsers allow this only in the installed app or full screen (Android); elsewhere it is refused.
+  function lockScreen(on) {
+    const so = screen.orientation;
+    if (!so) return;
+    if (!on) { try { so.unlock(); } catch (e) { /* not locked */ } return; }
+    if (!so.lock) return;
+    so.lock(so.type.startsWith('portrait') ? 'portrait' : 'landscape').catch(() => {
+      setStatus('The fretboard keeps its direction. This browser does not let a web page lock the screen itself; the installed app on Android can.');
+    });
+  }
+
+  bindToggle('lockRot', (on) => {
+    if (on) localStorage.setItem('tabPlayerFretLock', document.body.classList.contains('fb-vertical') ? 'v' : 'h');
+    else localStorage.removeItem('tabPlayerFretLock');
+    lockScreen(on);
+    applyFretOrientation();
+  });
+
+  if (localStorage.getItem('tabPlayerFretLock')) {
+    $('lockRot').setAttribute('aria-pressed', 'true');
+    lockScreen(true);
+  }
+  portraitPhone.addEventListener('change', applyFretOrientation);
+
   // ---------- view ----------
 
   $('viewSelect').onchange = (e) => {
@@ -1180,6 +1228,7 @@
   }
 
   fretboard.show([], 0);
+  applyFretOrientation();
   renderRecent();
   openFromQuery();
   window.tabPlayer = { api, state }; // for debugging from the console
