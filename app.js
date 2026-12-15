@@ -1197,11 +1197,12 @@
 
   // A new version installs in the background and waits; the update bar lets the user reload into it.
   // Registers on HTTPS only (add ?sw to test on localhost).
+  let updateRequested = false;
   function watchForUpdates(reg) {
     const offer = (worker) => {
       if (!worker || !navigator.serviceWorker.controller) return; // first install: nothing to update
       $('updateBar').hidden = false;
-      $('btnUpdate').onclick = () => worker.postMessage({ type: 'skip-waiting' });
+      $('btnUpdate').onclick = () => { updateRequested = true; worker.postMessage({ type: 'skip-waiting' }); };
     };
     if (reg.waiting) offer(reg.waiting);
     reg.addEventListener('updatefound', () => {
@@ -1209,9 +1210,11 @@
       if (!w) return;
       w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
     });
+    // reload only when the user asked for the new version; the first install also changes the
+    // controller (clients.claim) and must not reload the page under a file that was just opened
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloading) return;
+      if (reloading || !updateRequested) return;
       reloading = true;
       location.reload();
     });
