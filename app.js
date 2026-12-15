@@ -90,15 +90,159 @@
 
   // ---------- loading ----------
 
-  async function openFile(file) {
-    if (!confirmDiscard()) return;
+  async function openFile(file, skipConfirm) {
+    if (!skipConfirm && !confirmDiscard()) return;
     try {
       const bytes = await file.arrayBuffer();
-      const entry = await window.TabLibrary.put({ name: file.name, bytes });
-      openBytes(bytes, { id: entry.id, name: file.name, edited: false });
+      await importBytes(bytes, file.name, '');
     } catch (e) {
-      setStatus('Could not open ' + file.name + ': ' + (e instanceof Error ? e.message : String(e)), true);
+      setStatus('Could not open ' + file.name + ': ' + errText(e), true);
     }
+  }
+
+  function errText(e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+
+  // Keeps one library entry per original file: reopening the same name, size and source reuses it.
+  async function importBytes(bytes, name, source) {
+    let entry = null;
+    try {
+      const items = await window.TabLibrary.list();
+      const same = items.find((it) => !it.edited && it.name === name && it.size === bytes.byteLength && (it.source || '') === source);
+      entry = same ? await window.TabLibrary.touch(same.id) : await window.TabLibrary.put({ name, bytes, source: source || undefined });
+    } catch (e) {
+      // storage can be unavailable (private mode); the file still opens
+    }
+    openBytes(bytes, { id: entry ? entry.id : null, name, edited: false });
+  }
+
+  // ---------- open from link ----------
+
+  const MAX_LINK_BYTES = 20 * 1024 * 1024;
+
+  // Returns { url } or { error }. Accepts text that contains a link (share targets often send "Title https://...").
+  function normalizeTabUrl(input) {
+    const m = String(input || '').match(/https?:\/\/[^\s<>"']+/i);
+    if (!m) return { error: 'That is not a web link (it must start with https://).' };
+    let url;
+    try { url = new URL(m[0]); } catch (e) { return { error: 'That link is not valid.' }; }
+    if (/(^|\.)ultimate-guitar\.com$/i.test(url.hostname)) {
+      return { error: 'Ultimate Guitar does not let other sites read its tabs. Download the Guitar Pro file from the tab page there (you may need to be logged in), then open it here with Open.' };
+    }
+    if (url.hostname === 'github.com') {
+      // github.com/user/repo/blob/ref/path or /raw/ref/path -> raw.githubusercontent.com/user/repo/ref/path
+      const parts = url.pathname.split('/');
+      if (parts.length > 5 && (parts[3] === 'blob' || parts[3] === 'raw')) {
+        parts.splice(3, 1);
+        url = new URL('https://raw.githubusercontent.com' + parts.join('/'));
+      }
+    }
+    if (url.protocol === 'http:' && location.protocol === 'https:') url.protocol = 'https:';
+    return { url };
+  }
+
+  function nameFromResponse(res, url) {
+    const cd = res.headers.get('Content-Disposition') || '';
+    const star = cd.match(/filename\*=(?:UTF-8'')?([^;]+)/i);
+    const plain = cd.match(/filename="?([^";]+)"?/i);
+    let name = '';
+    try { name = star ? decodeURIComponent(star[1].trim()) : plain ? plain[1].trim() : ''; } catch (e) { name = ''; }
+    if (!name) {
+      const seg = url.pathname.split('/').filter(Boolean).pop() || '';
+      try { name = decodeURIComponent(seg); } catch (e) { name = seg; }
+    }
+    return (name || 'Linked tab').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120);
+  }
+
+  // Throws an Error with a message meant for the user.
+  async function fetchTab(url) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30000);
+    let res;
+    try {
+      res = await fetch(url.href, { credentials: 'omit', redirect: 'follow', signal: ctrl.signal });
+    } catch (e) {
+      clearTimeout(timer);
+      if (e && e.name === 'AbortError') throw new Error('The site took too long to answer.');
+      throw new Error(navigator.onLine === false
+        ? 'You are offline.'
+        : 'Could not read the file. The site probably does not let other sites read it. Download the file and open it with Open.');
+    }
+    try {
+      if (!res.ok) throw new Error('The site answered with an error (HTTP ' + res.status + ').');
+      const type = (res.headers.get('Content-Type') || '').toLowerCase();
+      if (type.includes('text/html')) throw new Error('That link opens a web page, not a tab file. Use a direct link to the file.');
+      const len = parseInt(res.headers.get('Content-Length') || '0', 10);
+      if (len > MAX_LINK_BYTES) throw new Error('The file is too large (over 20 MB).');
+      const bytes = await res.arrayBuffer();
+      if (bytes.byteLength > MAX_LINK_BYTES) throw new Error('The file is too large (over 20 MB).');
+      if (!bytes.byteLength) throw new Error('The file is empty.');
+      return { bytes, name: nameFromResponse(res, url) };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Returns an error message, or '' when the tab opened.
+  async function openFromLink(input) {
+    const n = normalizeTabUrl(input);
+    if (n.error) return n.error;
+    let file;
+    try { file = await fetchTab(n.url); } catch (e) { return errText(e); }
+    try {
+      AT.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(file.bytes), api.settings);
+    } catch (e) {
+      return 'The file was downloaded but is not a tab this app can read (Guitar Pro 3-8, MusicXML, alphaTex).';
+    }
+    await importBytes(file.bytes, file.name, n.url.href);
+    return '';
+  }
+
+  const linkDialog = $('linkDialog');
+
+  $('btnLink').onclick = () => {
+    $('linkError').textContent = '';
+    linkDialog.showModal();
+    $('linkUrl').select();
+  };
+  $('linkCancel').onclick = () => linkDialog.close();
+  $('linkForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!confirmDiscard()) return;
+    const btn = $('linkOpen');
+    btn.disabled = true;
+    btn.textContent = 'Opening...';
+    $('linkError').textContent = '';
+    const err = await openFromLink($('linkUrl').value);
+    btn.disabled = false;
+    btn.textContent = 'Open';
+    if (err) { $('linkError').textContent = err; return; }
+    linkDialog.close();
+  });
+
+  // ?url=... (also used by the Android share target: title, text, url)
+  async function openFromQuery() {
+    const q = new URLSearchParams(location.search);
+    const input = q.get('url') || q.get('text') || '';
+    if (!input) return;
+    history.replaceState(null, '', location.pathname);
+    setStatus('Opening link...');
+    const err = await openFromLink(input);
+    if (err) setStatus(err, true);
+  }
+
+  // "Open with" from the installed app (file_handlers in the manifest)
+  if ('launchQueue' in window) {
+    window.launchQueue.setConsumer(async (params) => {
+      if (!params.files || !params.files.length) return;
+      try {
+        const file = await params.files[0].getFile();
+        openFile(file);
+      } catch (e) {
+        setStatus('Could not open the file: ' + errText(e), true);
+      }
+    });
   }
 
   function openBytes(bytes, lib) {
@@ -159,7 +303,7 @@
       setEditing(true);
       setDirty(true);
     } catch (e) {
-      setStatus('Could not create a blank tab: ' + (e instanceof Error ? e.message : String(e)), true);
+      setStatus('Could not create a blank tab: ' + errText(e), true);
     }
   }
 
@@ -745,7 +889,7 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (e) {
-      setStatus('Could not export: ' + (e instanceof Error ? e.message : String(e)), true);
+      setStatus('Could not export: ' + errText(e), true);
     }
   };
 
@@ -763,7 +907,7 @@
       setStatus('Saved to the library as ' + name);
       renderLibrary();
     } catch (e) {
-      setStatus('Could not save: ' + (e instanceof Error ? e.message : String(e)), true);
+      setStatus('Could not save: ' + errText(e), true);
     }
   };
 
@@ -858,5 +1002,6 @@
   }
 
   fretboard.show([], 0);
+  openFromQuery();
   window.tabPlayer = { api, state }; // for debugging from the console
 })();

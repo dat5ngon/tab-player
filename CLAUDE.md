@@ -26,6 +26,7 @@ Scripts load in order: `alphaTab.min.js` -> `fretboard.js` -> `library.js` -> `a
 - **Editing** changes the model in place. Each op is `{ do, undo, selectAfter?, selectUndo? }`; `afterEdit` runs `score.finish(api.settings)`, `api.render()` and `api.loadMidiForScore()`. Beat insert/delete splice `voice.beats` and call `relinkVoice` to fix `index`, `previousBeat` and `nextBeat` across bars. Changing a fret also updates its tie chain.
 - **Selection** is `{ beat, string }`; the overlay (`#selBox`, `.sel-note`) is placed from `api.boundsLookup` after `postRenderFinished`. Needs `core.includeNoteBounds: true`.
 - **Saving**: only `Gp7Exporter` exists, so saves and downloads are `.gp` (GP7+). Save creates a separate `<name>.gp (edited)` library entry, then overwrites it on later saves.
+- **Opening**: Open/drop and "Open with" (`file_handlers` in the manifest, read through `window.launchQueue`; installed app only) call `openFile`; links go through `openFromLink` (`normalizeTabUrl` rewrites GitHub blob links, refuses ultimate-guitar.com up front; `fetchTab` uses `credentials: 'omit'`, a 30 s timeout and a 20 MB cap). `?url=` or `?text=` (share target, GET) opens a link on start, then the query is removed. `importBytes` reuses the library entry with the same name, size and source.
 - **Attribution**: the alphaTab.net mark in the rendered score must stay visible; removing or hiding it needs permission from the alphaTab maintainers.
 
 ## Development

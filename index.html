@@ -21,6 +21,7 @@
         Open
         <input type="file" id="fileInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.gp8,.xml,.musicxml,.mxl,.capx,.tex" hidden>
       </label>
+      <button class="btn" id="btnLink" title="Open a tab file from a link">Link</button>
       <button class="btn" id="btnNew" title="Start a blank tab">New</button>
       <button class="btn" id="btnSave" title="Save to the library" disabled>Save</button>
       <button class="btn" id="btnDownload" title="Download as .gp (Guitar Pro 7+)" disabled>Download .gp</button>
@@ -111,6 +112,20 @@
   </footer>
 
   <div class="drop" id="drop" hidden>Drop to open</div>
+
+  <dialog id="linkDialog" aria-labelledby="linkTitle">
+    <form method="dialog" id="linkForm">
+      <h2 id="linkTitle">Open from link</h2>
+      <label for="linkUrl">Link to a .gp, .gp5, .gpx or MusicXML file</label>
+      <input type="url" id="linkUrl" placeholder="https://..." required autocomplete="url" spellcheck="false">
+      <p class="hint">Works when the site lets other sites read its files, for example GitHub (file or raw links). Sites such as Ultimate Guitar do not: download the file there, then open it here.</p>
+      <p class="link-error" id="linkError" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="linkCancel">Cancel</button>
+        <button type="submit" class="btn primary" id="linkOpen">Open</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="vendor/alphatab/alphaTab.min.js"></script>
   <script src="fretboard.js"></script>

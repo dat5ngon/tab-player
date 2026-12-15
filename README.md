@@ -5,6 +5,8 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
 ## Features
 
 - **Open tabs**: Guitar Pro 3 to 8 (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`), MusicXML and alphaTex. Use Open or drop a file on the page.
+- **Open with**: install the app (Edge/Chrome: menu, Apps, Install), then open a downloaded `.gp`/`.gp5` file with Tab Player from the downloads bar or File Explorer.
+- **Open from link**: Link opens a direct link to a tab file when the site allows other sites to read it (GitHub file and raw links work; `github.com/.../blob/...` is rewritten to the raw file). Ultimate Guitar does not allow it: download the file there, then open it. `https://dat5ngon.github.io/tab-player/?url=<link>` opens a link directly, and the installed app accepts links shared from Android's share menu.
 - **Play**: all tracks play through a built-in General MIDI soundfont. Play/pause, stop, speed 25-200%, metronome, count-in, loop, follow cursor. Drag across the tab to select bars to loop.
 - **Tracks**: pick the track to show; the Mixer mutes, solos and sets the volume per track.
 - **View**: tab, tab + notation, or notation only; zoom 70-150%.

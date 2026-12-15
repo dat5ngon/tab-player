@@ -263,3 +263,28 @@ select {
   .speed input { width: 80px; }
   .score-wrap { margin: 0; border-radius: 0; }
 }
+
+/* open from link */
+dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px;
+  width: min(520px, 92vw);
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog h2 { margin: 0 0 12px; font-size: 18px; }
+dialog label { display: block; font-size: 14px; margin-bottom: 6px; }
+dialog input[type="url"] {
+  width: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 9px 10px;
+}
+dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.link-error { color: var(--danger); font-size: 13px; min-height: 1em; margin: 6px 0; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.btn.primary:disabled { opacity: 0.6; }

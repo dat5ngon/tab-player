@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE_NAME with every change to a cached file.
-const CACHE_NAME = 'tab-player-v2';
+const CACHE_NAME = 'tab-player-v3';
 const SHELL = [
   './',
   'index.html',
@@ -8,6 +8,8 @@ const SHELL = [
   'fretboard.js',
   'library.js',
   'icon.svg',
+  'icon-192.png',
+  'icon-512.png',
   'manifest.webmanifest',
   'vendor/alphatab/alphaTab.min.js',
   'vendor/alphatab/font/Bravura.woff2',
