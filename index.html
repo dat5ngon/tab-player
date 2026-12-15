@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab Player</title>
+  <meta name="theme-color" content="#14161a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn" id="btnLibrary" title="Library" aria-label="Library">&#9776;</button>
+    <div class="song">
+      <div class="song-title" id="songTitle">Tab Player</div>
+      <div class="song-artist" id="songArtist">Open a Guitar Pro file to start</div>
+    </div>
+    <div class="top-actions">
+      <label class="btn" title="Open a Guitar Pro, MusicXML or alphaTex file">
+        Open
+        <input type="file" id="fileInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.gp8,.xml,.musicxml,.mxl,.capx,.tex" hidden>
+      </label>
+      <button class="btn" id="btnNew" title="Start a blank tab">New</button>
+      <button class="btn" id="btnSave" title="Save to the library" disabled>Save</button>
+      <button class="btn" id="btnDownload" title="Download as .gp (Guitar Pro 7+)" disabled>Download .gp</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <select id="trackSelect" aria-label="Track" disabled></select>
+    <button class="btn small" id="btnTracks" title="Mute and solo tracks" disabled>Mixer</button>
+    <select id="viewSelect" aria-label="Notation">
+      <option value="Tab">Tab</option>
+      <option value="ScoreTab">Tab + notation</option>
+      <option value="Score">Notation</option>
+    </select>
+    <select id="zoomSelect" aria-label="Zoom">
+      <option value="0.7">70%</option>
+      <option value="0.85">85%</option>
+      <option value="1" selected>100%</option>
+      <option value="1.2">120%</option>
+      <option value="1.5">150%</option>
+    </select>
+    <label class="toggle" title="Edit notes (E)"><input type="checkbox" id="editToggle"> <span>Edit</span></label>
+    <span class="status" id="status"></span>
+  </div>
+
+  <main class="main">
+    <aside class="drawer" id="library" hidden>
+      <div class="drawer-head">
+        <h2>Library</h2>
+        <button class="icon-btn" id="btnCloseLibrary" aria-label="Close">&times;</button>
+      </div>
+      <p class="hint">Files you open are kept in this browser only.</p>
+      <ul class="lib-list" id="libList"></ul>
+    </aside>
+
+    <aside class="drawer right" id="mixer" hidden>
+      <div class="drawer-head">
+        <h2>Mixer</h2>
+        <button class="icon-btn" id="btnCloseMixer" aria-label="Close">&times;</button>
+      </div>
+      <ul class="mix-list" id="mixList"></ul>
+    </aside>
+
+    <div class="viewport" id="viewport">
+      <div class="score-wrap" id="scoreWrap">
+        <div id="alphaTab"></div>
+        <div class="sel-box" id="selBox" hidden></div>
+      </div>
+      <div class="empty" id="empty">
+        <h1>Drop a tab file here</h1>
+        <p>Guitar Pro 3 to 8 (.gp3 .gp4 .gp5 .gpx .gp), MusicXML or alphaTex.</p>
+        <p>Or press <b>New</b> to write your own tab.</p>
+      </div>
+    </div>
+  </main>
+
+  <section class="editbar" id="editBar" hidden>
+    <span class="edit-info" id="editInfo">Click a note or beat in the tab</span>
+    <div class="edit-actions">
+      <button class="btn small" data-cmd="dur-" title="Longer note (-)">&minus; dur</button>
+      <button class="btn small" data-cmd="dur+" title="Shorter note (+)">+ dur</button>
+      <button class="btn small" data-cmd="insert" title="Insert a rest after this beat (Insert)">Insert beat</button>
+      <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)">Delete beat</button>
+      <button class="btn small" data-cmd="addbar" title="Add a bar at the end">Add bar</button>
+      <button class="btn small" data-cmd="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="btn small" data-cmd="redo" title="Redo (Ctrl+Y)">Redo</button>
+    </div>
+  </section>
+
+  <section class="fretpanel" id="fretPanel">
+    <div class="fret-scroll"><div id="fretboard"></div></div>
+  </section>
+
+  <footer class="player">
+    <button class="icon-btn big" id="btnPlay" title="Play / pause (Space)" aria-label="Play" disabled>&#9654;</button>
+    <button class="icon-btn" id="btnStop" title="Stop" aria-label="Stop" disabled>&#9632;</button>
+    <span class="time" id="time">0:00 / 0:00</span>
+    <label class="speed" title="Playback speed">
+      <span id="speedLabel">100%</span>
+      <input type="range" id="speed" min="25" max="200" step="5" value="100">
+    </label>
+    <label class="toggle" title="Metronome"><input type="checkbox" id="metronome"> <span>Metronome</span></label>
+    <label class="toggle" title="Count in before playing"><input type="checkbox" id="countIn"> <span>Count-in</span></label>
+    <label class="toggle" title="Loop the selection, or the whole song. Drag across the tab to select bars."><input type="checkbox" id="loop"> <span>Loop</span></label>
+    <label class="toggle" title="Scroll with the cursor"><input type="checkbox" id="follow" checked> <span>Follow</span></label>
+    <label class="toggle" title="Show the fretboard"><input type="checkbox" id="showFret" checked> <span>Fretboard</span></label>
+    <span class="load" id="loadInfo"></span>
+  </footer>
+
+  <div class="drop" id="drop" hidden>Drop to open</div>
+
+  <script src="vendor/alphatab/alphaTab.min.js"></script>
+  <script src="fretboard.js"></script>
+  <script src="library.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

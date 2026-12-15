@@ -1,0 +1,51 @@
+# Tab Player
+
+Play and edit guitar tabs in the browser, with a fretboard that shows the notes being played or edited.
+
+## Features
+
+- **Open tabs**: Guitar Pro 3 to 8 (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`), MusicXML and alphaTex. Use Open or drop a file on the page.
+- **Play**: all tracks play through a built-in General MIDI soundfont. Play/pause, stop, speed 25-200%, metronome, count-in, loop, follow cursor. Drag across the tab to select bars to loop.
+- **Tracks**: pick the track to show; the Mixer mutes, solos and sets the volume per track.
+- **View**: tab, tab + notation, or notation only; zoom 70-150%.
+- **Fretboard**: shows the notes of the current beat while playing or after a click, tuning and capo aware (4 to 8+ strings).
+- **Edit** (toggle Edit or press `E`): click a note or beat in the tab, then:
+  - click the fretboard to put a note on that string and fret (right-click removes it)
+  - type a fret number (`0`-`24`), `Delete` removes the note
+  - `Up`/`Down` change string, `Left`/`Right` move between beats
+  - `+`/`-` shorter/longer note, `Insert` adds a rest after the beat, `Ctrl+Delete` deletes the beat, Add bar appends a bar
+  - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo
+  - the edit bar shows when a bar is too long or too short
+- **New**: start a blank 8-bar tab in standard tuning.
+- **Library**: files you open and versions you save stay in this browser (IndexedDB). Nothing is uploaded.
+- **Download .gp**: export in Guitar Pro 7+ format (opens in Guitar Pro 7/8, TuxGuitar, MuseScore 4 and alphaTab). Older formats (`.gp5`) cannot be written.
+- **Offline**: installable; the app shell, font and soundfont are cached by a service worker (HTTPS only).
+
+## Usage
+
+Serve the folder over HTTP (the audio worklet and web workers do not run from `file://`):
+
+```bash
+cd C:\04.Confidential\Projects\tab-player
+python -m http.server 3017 --bind 127.0.0.1
+```
+
+Open `http://127.0.0.1:3017`.
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `index.html` | layout: top bar, toolbar, score, edit bar, fretboard, player bar, library and mixer drawers |
+| `style.css` | dark theme |
+| `app.js` | alphaTab setup, loading, playback, editing with undo, selection overlay, library and mixer UI |
+| `fretboard.js` | SVG fretboard (`window.Fretboard`) |
+| `library.js` | IndexedDB file store (`window.TabLibrary`) |
+| `sw.js` | cache-first service worker |
+| `vendor/alphatab/` | alphaTab 1.9.0 (MPL-2.0), Bravura font (OFL), Sonivox soundfont |
+
+## Credits
+
+- [alphaTab](https://alphatab.net) by Daniel Kuschny and contributors, MPL-2.0. The "alphaTab.net" mark in the rendered score must stay visible ([attribution rules](https://alphatab.net/docs/attribution)).
+- Bravura music font, SIL Open Font License.
+- Sonivox EAS soundfont, see `vendor/alphatab/soundfont/README.md`.

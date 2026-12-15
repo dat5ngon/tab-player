@@ -1,0 +1,43 @@
+# Tab Player -- Project Instructions
+
+## Overview
+
+Static web app (HTML/CSS/JS, no build) that plays and edits Guitar Pro tabs with alphaTab and shows a fretboard for the current or selected beat. Files live in the browser's IndexedDB.
+
+## Architecture
+
+```
+index.html    -- layout, file input, drawers (library, mixer), edit bar, fretboard panel, player bar
+style.css     -- dark theme, amber accent (#f2a541), blue for played notes (#4fc3f7)
+fretboard.js  -- window.Fretboard: SVG fretboard, onPick(string, fret, event, remove)
+library.js    -- window.TabLibrary: IndexedDB 'tab-player' / 'files' { id, name, bytes, edited, addedAt, openedAt }
+app.js        -- alphaTab API, loading, player, fretboard sync, edit ops + undo, selection overlay, save/download
+sw.js         -- cache-first app shell
+vendor/alphatab -- alphaTab 1.9.0 UMD build (alphaTab.min.js), Bravura font, sonivox.sf2
+```
+
+Scripts load in order: `alphaTab.min.js` -> `fretboard.js` -> `library.js` -> `app.js`. `window.tabPlayer = { api, state }` is exposed for debugging.
+
+### Key concepts
+
+- **String numbers**: alphaTab `note.string` 1 = lowest string (bottom tab line); `staff.tuning[0]` is the highest string, so the open pitch of string s is `tuning[tuning.length - s]`. The UI shows Guitar Pro numbering (string 1 = high e) as `tuning.length - s + 1`.
+- **Loading**: `ScoreLoader.loadScoreFromBytes` then `api.renderScore(score, [track])`, opening the first track that is fretted and shows tablature in the file.
+- **View menu** sets `staff.showTablature` / `showStandardNotation` on the shown track; the stave profile stays `Default`. alphaTab 1.9 crashes (`reading 'staves'`) when the `Tab` profile renders a staff whose file hides tablature.
+- **Editing** changes the model in place. Each op is `{ do, undo, selectAfter?, selectUndo? }`; `afterEdit` runs `score.finish(api.settings)`, `api.render()` and `api.loadMidiForScore()`. Beat insert/delete splice `voice.beats` and call `relinkVoice` to fix `index`, `previousBeat` and `nextBeat` across bars. Changing a fret also updates its tie chain.
+- **Selection** is `{ beat, string }`; the overlay (`#selBox`, `.sel-note`) is placed from `api.boundsLookup` after `postRenderFinished`. Needs `core.includeNoteBounds: true`.
+- **Saving**: only `Gp7Exporter` exists, so saves and downloads are `.gp` (GP7+). Save creates a separate `<name>.gp (edited)` library entry, then overwrites it on later saves.
+- **Attribution**: the alphaTab.net mark in the rendered score must stay visible; removing or hiding it needs permission from the alphaTab maintainers.
+
+## Development
+
+```bash
+python -m http.server 3017 --bind 127.0.0.1
+```
+
+Workers and the audio worklet need HTTP; `file://` does not work. The service worker registers only on HTTPS.
+
+## Coding guidelines
+
+1. Vanilla HTML/CSS/JS, no frameworks, no build step.
+2. Bump `CACHE_NAME` in `sw.js` with every change to a cached file.
+3. Upgrading alphaTab: copy `dist/alphaTab.min.js`, `dist/font/*` and `dist/soundfont/sonivox.sf2` from the npm package, then retest loading a GP5 with vocal tracks, editing and `.gp` export.

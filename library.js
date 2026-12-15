@@ -1,0 +1,69 @@
+// Imported and saved tab files, kept in this browser's IndexedDB. window.TabLibrary
+(function () {
+  'use strict';
+
+  const DB_NAME = 'tab-player';
+  const STORE = 'files';
+  let dbPromise = null;
+
+  function open() {
+    if (!dbPromise) {
+      dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const store = req.result.createObjectStore(STORE, { keyPath: 'id' });
+          store.createIndex('openedAt', 'openedAt');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    return dbPromise;
+  }
+
+  async function tx(mode, fn) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const t = db.transaction(STORE, mode);
+      const result = fn(t.objectStore(STORE));
+      t.oncomplete = () => resolve(result && 'result' in result ? result.result : result);
+      t.onerror = () => reject(t.error);
+    });
+  }
+
+  function newId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  // entry: { id, name, title, artist, size, bytes (ArrayBuffer), addedAt, openedAt }
+  async function put(entry) {
+    const now = Date.now();
+    const rec = Object.assign({ id: newId(), addedAt: now }, entry, { openedAt: now, size: entry.bytes.byteLength });
+    await tx('readwrite', (s) => s.put(rec));
+    return rec;
+  }
+
+  async function get(id) {
+    return tx('readonly', (s) => s.get(id));
+  }
+
+  async function touch(id) {
+    const rec = await get(id);
+    if (rec) { rec.openedAt = Date.now(); await tx('readwrite', (s) => s.put(rec)); }
+    return rec;
+  }
+
+  // newest first, without the file bytes
+  async function list() {
+    const all = await tx('readonly', (s) => s.getAll());
+    return all
+      .map(({ bytes, ...meta }) => meta)
+      .sort((a, b) => b.openedAt - a.openedAt);
+  }
+
+  async function remove(id) {
+    await tx('readwrite', (s) => s.delete(id));
+  }
+
+  window.TabLibrary = { put, get, touch, list, remove };
+})();

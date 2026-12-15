@@ -1,0 +1,862 @@
+// Tab Player: state, alphaTab setup, playback, fretboard, editing, library and mixer.
+(function () {
+  'use strict';
+
+  const AT = window.alphaTab;
+  const M = AT.model;
+  const $ = (id) => document.getElementById(id);
+  const abs = (p) => new URL(p, location.href).href;
+
+  const DURATIONS = [1, 2, 4, 8, 16, 32, 64];
+  const MAX_FRET = 24;
+  const TICKS_PER_QUARTER = 960;
+
+  const state = {
+    score: null,
+    trackIndex: 0,
+    lib: null,        // library entry meta of the open file: { id, name, edited }
+    dirty: false,
+    editing: false,
+    sel: null,        // { beat, string }
+    undo: [],
+    redo: [],
+    playing: false,
+    activeBeats: [],
+    digitBuf: '',
+    digitAt: 0,
+  };
+
+  const viewport = $('viewport');
+
+  const api = new AT.AlphaTabApi($('alphaTab'), {
+    core: {
+      scriptFile: abs('vendor/alphatab/alphaTab.min.js'),
+      fontDirectory: abs('vendor/alphatab/font/'),
+      includeNoteBounds: true,
+    },
+    display: { staveProfile: 'Default', scale: 1, layoutMode: 'Page' },
+    player: {
+      playerMode: 'EnabledAutomatic',
+      soundFont: abs('vendor/alphatab/soundfont/sonivox.sf2'),
+      scrollElement: viewport,
+      enableCursor: true,
+      enableAnimatedBeatCursor: true,
+      enableUserInteraction: true,
+      scrollMode: 'Continuous',
+    },
+  });
+
+  const fretboard = new window.Fretboard($('fretboard'), { frets: MAX_FRET, onPick: onFretPick });
+
+  // ---------- helpers ----------
+
+  function setStatus(text, isError) {
+    const s = $('status');
+    s.textContent = text || '';
+    s.classList.toggle('error', !!isError);
+  }
+
+  function fmtTime(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function currentTrack() {
+    return state.score ? state.score.tracks[state.trackIndex] : null;
+  }
+
+  function currentStaff() {
+    const t = currentTrack();
+    return t ? t.staves[0] : null;
+  }
+
+  function isStringed(staff) {
+    return !!staff && !staff.isPercussion && staff.tuning && staff.tuning.length > 0;
+  }
+
+  function noteOn(beat, string) {
+    return beat.notes.find((n) => n.string === string) || null;
+  }
+
+  function baseName(name) {
+    return (name || 'tab').replace(/\.[^.]+$/, '');
+  }
+
+  function setDirty(on) {
+    state.dirty = on;
+    $('btnSave').disabled = !state.score || !on;
+    document.title = (on ? '* ' : '') + (state.score && state.score.title ? state.score.title + ' - ' : '') + 'Tab Player';
+  }
+
+  // ---------- loading ----------
+
+  async function openFile(file) {
+    if (!confirmDiscard()) return;
+    try {
+      const bytes = await file.arrayBuffer();
+      const entry = await window.TabLibrary.put({ name: file.name, bytes });
+      openBytes(bytes, { id: entry.id, name: file.name, edited: false });
+    } catch (e) {
+      setStatus('Could not open ' + file.name + ': ' + (e instanceof Error ? e.message : String(e)), true);
+    }
+  }
+
+  function openBytes(bytes, lib) {
+    let score;
+    try {
+      score = AT.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(bytes), api.settings);
+    } catch (e) {
+      setStatus('Could not read ' + lib.name + '. Supported: Guitar Pro 3-8, MusicXML, alphaTex.', true);
+      return;
+    }
+    state.lib = lib;
+    setStatus('');
+    showScore(score);
+  }
+
+  // A staff can show tablature when it is a fretted instrument and the file lets it show tabs.
+  function canShowTab(staff) {
+    return isStringed(staff) && staff.showTablature;
+  }
+
+  // The view menu sets the staff's own tab/notation flags. alphaTab's stave profiles only filter those
+  // flags, and the Tab profile fails to render a staff whose file hides tablature (e.g. a vocal track).
+  function viewOf(staff) {
+    if (!isStringed(staff) || !staff.showTablature) return 'Score';
+    return staff.showStandardNotation ? 'ScoreTab' : 'Tab';
+  }
+
+  function syncViewSelect() {
+    const staff = currentStaff();
+    const sel = $('viewSelect');
+    sel.value = viewOf(staff);
+    const stringed = isStringed(staff);
+    sel.querySelector('[value="Tab"]').disabled = !stringed;
+    sel.querySelector('[value="ScoreTab"]').disabled = !stringed;
+  }
+
+  function showScore(score) {
+    let idx = score.tracks.findIndex((t) => canShowTab(t.staves[0]));
+    if (idx < 0) idx = 0;
+    state.trackIndex = idx;
+    api.renderScore(score, [idx]);
+  }
+
+  function newBlankTab() {
+    if (!confirmDiscard()) return;
+    const bar = 'r.4 r.4 r.4 r.4';
+    const tex = '\\title "Untitled" \\tempo 100 . ' + Array(8).fill(bar).join(' | ');
+    try {
+      const imp = new AT.importer.AlphaTexImporter();
+      imp.initFromString(tex, api.settings);
+      const score = imp.readScore();
+      score.tracks[0].name = 'Guitar';
+      score.tracks[0].playbackInfo.program = 25; // steel string acoustic
+      score.tracks[0].staves[0].showTablature = true;
+      score.tracks[0].staves[0].showStandardNotation = false;
+      state.lib = { id: null, name: 'Untitled.gp', edited: true };
+      showScore(score);
+      setEditing(true);
+      setDirty(true);
+    } catch (e) {
+      setStatus('Could not create a blank tab: ' + (e instanceof Error ? e.message : String(e)), true);
+    }
+  }
+
+  function confirmDiscard() {
+    return !state.dirty || window.confirm('You have unsaved changes. Discard them?');
+  }
+
+  api.scoreLoaded.on((score) => {
+    state.score = score;
+    state.undo = [];
+    state.redo = [];
+    state.sel = null;
+    state.activeBeats = [];
+    $('empty').hidden = true;
+    $('songTitle').textContent = score.title || baseName(state.lib && state.lib.name) || 'Untitled';
+    $('songArtist').textContent = [score.artist, score.album].filter(Boolean).join(' - ') || (state.lib ? state.lib.name : '');
+    $('btnDownload').disabled = false;
+    setDirty(!!(state.lib && state.lib.edited && !state.lib.id));
+    buildTrackSelect();
+    afterTrackChange();
+  });
+
+  api.error.on((e) => {
+    setStatus('Error: ' + (e && e.message ? e.message : String(e)), true);
+  });
+
+  // ---------- tracks ----------
+
+  function buildTrackSelect() {
+    const sel = $('trackSelect');
+    sel.innerHTML = '';
+    state.score.tracks.forEach((t, i) => {
+      const o = document.createElement('option');
+      o.value = i;
+      o.textContent = (i + 1) + '. ' + (t.name || 'Track ' + (i + 1));
+      sel.appendChild(o);
+    });
+    sel.disabled = false;
+    $('btnTracks').disabled = false;
+    buildMixer();
+  }
+
+  function selectTrack(i) {
+    state.trackIndex = i;
+    state.sel = null;
+    state.activeBeats = [];
+    api.renderTracks([state.score.tracks[i]]);
+    afterTrackChange();
+    if (state.editing) setEditing(true);
+  }
+
+  function afterTrackChange() {
+    $('trackSelect').value = state.trackIndex;
+    syncViewSelect();
+    const staff = currentStaff();
+    fretboard.setTuning(isStringed(staff) ? staff.tuning : [], staff ? staff.capo : 0);
+    fretboard.setEditable(state.editing && isStringed(staff));
+    if (state.editing && !isStringed(staff)) setStatus('Editing works on guitar and bass tracks only.');
+    updateFretboard();
+    updateEditInfo();
+  }
+
+  function buildMixer() {
+    const list = $('mixList');
+    list.innerHTML = '';
+    state.score.tracks.forEach((t) => {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'mix-name';
+      name.textContent = t.name || 'Track ' + (t.index + 1);
+      const mute = document.createElement('button');
+      mute.className = 'btn small toggle-btn';
+      mute.textContent = 'M';
+      mute.title = 'Mute';
+      mute.setAttribute('aria-pressed', String(!!t.playbackInfo.isMute));
+      mute.onclick = () => {
+        const on = mute.getAttribute('aria-pressed') !== 'true';
+        mute.setAttribute('aria-pressed', String(on));
+        api.changeTrackMute([t], on);
+      };
+      const solo = document.createElement('button');
+      solo.className = 'btn small toggle-btn';
+      solo.textContent = 'S';
+      solo.title = 'Solo';
+      solo.setAttribute('aria-pressed', String(!!t.playbackInfo.isSolo));
+      solo.onclick = () => {
+        const on = solo.getAttribute('aria-pressed') !== 'true';
+        solo.setAttribute('aria-pressed', String(on));
+        api.changeTrackSolo([t], on);
+      };
+      const vol = document.createElement('input');
+      vol.type = 'range';
+      vol.min = '0';
+      vol.max = '2';
+      vol.step = '0.05';
+      vol.value = '1';
+      vol.title = 'Volume';
+      vol.oninput = () => api.changeTrackVolume([t], parseFloat(vol.value));
+      li.append(name, mute, solo, vol);
+      list.appendChild(li);
+    });
+  }
+
+  // ---------- player ----------
+
+  api.soundFontLoad.on((e) => {
+    $('loadInfo').textContent = 'Sounds ' + Math.round((e.loaded / e.total) * 100) + '%';
+  });
+
+  api.playerReady.on(() => {
+    $('loadInfo').textContent = '';
+    $('btnPlay').disabled = false;
+    $('btnStop').disabled = false;
+  });
+
+  api.playerStateChanged.on((e) => {
+    state.playing = e.state === 1;
+    const b = $('btnPlay');
+    b.innerHTML = state.playing ? '&#10074;&#10074;' : '&#9654;';
+    b.setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+    if (!state.playing) updateFretboard();
+  });
+
+  api.playerPositionChanged.on((e) => {
+    $('time').textContent = fmtTime(e.currentTime) + ' / ' + fmtTime(e.endTime);
+  });
+
+  api.activeBeatsChanged.on((e) => {
+    state.activeBeats = e.activeBeats.filter((b) => b.voice.bar.staff.track.index === state.trackIndex);
+    if (state.playing || !state.editing) updateFretboard();
+  });
+
+  $('btnPlay').onclick = () => api.playPause();
+  $('btnStop').onclick = () => api.stop();
+  $('speed').oninput = (e) => {
+    const v = parseInt(e.target.value, 10);
+    $('speedLabel').textContent = v + '%';
+    api.playbackSpeed = v / 100;
+  };
+  $('metronome').onchange = (e) => { api.metronomeVolume = e.target.checked ? 1 : 0; };
+  $('countIn').onchange = (e) => { api.countInVolume = e.target.checked ? 1 : 0; };
+  $('loop').onchange = (e) => { api.isLooping = e.target.checked; };
+  $('follow').onchange = (e) => {
+    api.settings.player.scrollMode = e.target.checked ? AT.ScrollMode.Continuous : AT.ScrollMode.Off;
+    api.updateSettings();
+  };
+  $('showFret').onchange = (e) => { $('fretPanel').hidden = !e.target.checked; };
+
+  // ---------- view ----------
+
+  $('viewSelect').onchange = (e) => {
+    if (!state.score) return;
+    const v = e.target.value;
+    for (const staff of currentTrack().staves) {
+      if (!isStringed(staff)) continue;
+      staff.showTablature = v !== 'Score';
+      staff.showStandardNotation = v !== 'Tab';
+    }
+    api.render();
+  };
+  $('zoomSelect').onchange = (e) => {
+    api.settings.display.scale = parseFloat(e.target.value);
+    api.updateSettings();
+    if (state.score) api.render();
+  };
+  $('trackSelect').onchange = (e) => selectTrack(parseInt(e.target.value, 10));
+
+  // ---------- fretboard ----------
+
+  function updateFretboard() {
+    const staff = currentStaff();
+    if (!isStringed(staff)) { fretboard.show([], 0); return; }
+    let marks = [];
+    let cursor = 0;
+    if (state.playing || !(state.editing && state.sel)) {
+      for (const beat of state.activeBeats) {
+        for (const n of beat.notes) {
+          if (n.isTieDestination) continue;
+          marks.push({ string: n.string, fret: n.fret, kind: 'play', dead: n.isDead });
+        }
+      }
+    } else {
+      const { beat, string } = state.sel;
+      for (const n of beat.notes) {
+        marks.push({ string: n.string, fret: n.fret, kind: n.string === string ? 'sel' : 'beat', dead: n.isDead });
+      }
+      cursor = string;
+    }
+    fretboard.show(marks, cursor);
+  }
+
+  function onFretPick(string, fret, e, remove) {
+    if (!state.editing || !state.sel) return;
+    if (state.playing) api.pause();
+    state.sel.string = string;
+    if (remove) {
+      exec(opSetFret(state.sel.beat, string, null));
+    } else {
+      exec(opSetFret(state.sel.beat, string, fret));
+      previewNote();
+    }
+  }
+
+  // ---------- editing ----------
+
+  function setEditing(on) {
+    state.editing = on;
+    $('editToggle').checked = on;
+    $('editBar').hidden = !on;
+    document.body.classList.toggle('editing', on);
+    fretboard.setEditable(on && isStringed(currentStaff()));
+    if (on && state.score && !state.sel) {
+      const staff = currentStaff();
+      if (staff && staff.bars.length) selectBeat(staff.bars[0].voices[0].beats[0], staff.tuning.length);
+    }
+    if (on && !isStringed(currentStaff()) && state.score) setStatus('Editing works on guitar and bass tracks only.');
+    updateFretboard();
+    drawSelection();
+    updateEditInfo();
+  }
+
+  function selectBeat(beat, string, scroll) {
+    if (!beat) return;
+    const staff = beat.voice.bar.staff;
+    const max = staff.tuning.length || 6;
+    state.sel = { beat, string: Math.min(Math.max(string || 1, 1), max) };
+    updateFretboard();
+    drawSelection(scroll);
+    updateEditInfo();
+  }
+
+  api.beatMouseDown.on((beat) => {
+    if (!state.editing) {
+      // show the clicked beat on the fretboard while stopped
+      if (!state.playing) { state.activeBeats = [beat]; updateFretboard(); }
+      return;
+    }
+    const keep = state.sel && state.sel.beat === beat ? state.sel.string : (state.sel ? state.sel.string : beat.voice.bar.staff.tuning.length);
+    selectBeat(beat, keep);
+  });
+
+  api.noteMouseDown.on((note) => {
+    if (!state.editing) return;
+    selectBeat(note.beat, note.string);
+  });
+
+  // An op is { do(), undo(), select? } and changes the model in place.
+  function exec(op) {
+    if (!op) return;
+    op.do();
+    state.undo.push(op);
+    if (state.undo.length > 200) state.undo.shift();
+    state.redo = [];
+    afterEdit(op.selectAfter);
+  }
+
+  function undo() {
+    const op = state.undo.pop();
+    if (!op) return;
+    op.undo();
+    state.redo.push(op);
+    afterEdit(op.selectUndo || op.selectAfter);
+  }
+
+  function redo() {
+    const op = state.redo.pop();
+    if (!op) return;
+    op.do();
+    state.undo.push(op);
+    afterEdit(op.selectAfter);
+  }
+
+  function afterEdit(select) {
+    if (state.playing) api.pause();
+    state.score.finish(api.settings);
+    if (select) state.sel = { beat: select.beat, string: select.string || (state.sel && state.sel.string) || 1 };
+    setDirty(true);
+    api.render();
+    api.loadMidiForScore();
+    updateFretboard();
+    updateEditInfo();
+  }
+
+  function previewNote() {
+    if (!state.sel || !api.isReadyForPlayback) return;
+    const n = noteOn(state.sel.beat, state.sel.string);
+    // the midi is regenerated after an edit; play once it is in
+    if (n) setTimeout(() => { try { api.playNote(n); } catch (e) { /* preview only */ } }, 60);
+  }
+
+  function opSetFret(beat, string, fret) {
+    const note = noteOn(beat, string);
+    if (fret === null) {
+      if (!note) return null;
+      return { do() { beat.removeNote(note); }, undo() { beat.addNote(note); } };
+    }
+    fret = Math.min(Math.max(fret, 0), MAX_FRET);
+    if (note) {
+      const chain = [note];
+      for (let d = note.tieDestination; d; d = d.tieDestination) chain.push(d);
+      const old = chain.map((n) => n.fret);
+      if (old[0] === fret) return null;
+      return {
+        do() { chain.forEach((n) => { n.fret = fret; }); },
+        undo() { chain.forEach((n, i) => { n.fret = old[i]; }); },
+      };
+    }
+    const n = new M.Note();
+    n.string = string;
+    n.fret = fret;
+    const wasEmpty = beat.isEmpty;
+    return {
+      do() { beat.isEmpty = false; beat.addNote(n); },
+      undo() { beat.removeNote(n); beat.isEmpty = wasEmpty; },
+    };
+  }
+
+  function opDuration(beat, shorter) {
+    const i = DURATIONS.indexOf(beat.duration);
+    const j = i < 0 ? 2 : i + (shorter ? 1 : -1);
+    if (j < 0 || j >= DURATIONS.length) return null;
+    const old = beat.duration;
+    const next = DURATIONS[j];
+    return { do() { beat.duration = next; }, undo() { beat.duration = old; } };
+  }
+
+  function relinkVoice(v) {
+    const pb = v.bar.previousBar;
+    const nb = v.bar.nextBar;
+    const pv = pb && pb.voices[v.index];
+    const nv = nb && nb.voices[v.index];
+    const prevLast = pv && pv.beats.length ? pv.beats[pv.beats.length - 1] : null;
+    const nextFirst = nv && nv.beats.length ? nv.beats[0] : null;
+    v.beats.forEach((b, i) => {
+      b.index = i;
+      b.voice = v;
+      b.previousBeat = i > 0 ? v.beats[i - 1] : prevLast;
+      b.nextBeat = i < v.beats.length - 1 ? v.beats[i + 1] : nextFirst;
+    });
+    if (prevLast) prevLast.nextBeat = v.beats[0] || nextFirst;
+    if (nextFirst) nextFirst.previousBeat = v.beats[v.beats.length - 1] || prevLast;
+  }
+
+  function opInsertBeat(beat) {
+    const v = beat.voice;
+    const nb = new M.Beat();
+    nb.duration = beat.duration;
+    return {
+      do() { v.beats.splice(v.beats.indexOf(beat) + 1, 0, nb); relinkVoice(v); },
+      undo() { v.beats.splice(v.beats.indexOf(nb), 1); relinkVoice(v); },
+      selectAfter: { beat: nb },
+      selectUndo: { beat },
+    };
+  }
+
+  function opDeleteBeat(beat) {
+    const v = beat.voice;
+    if (v.beats.length === 1) {
+      // keep the bar: clear the beat instead
+      const notes = beat.notes.slice();
+      if (!notes.length) return null;
+      return {
+        do() { notes.forEach((n) => beat.removeNote(n)); },
+        undo() { notes.forEach((n) => beat.addNote(n)); },
+      };
+    }
+    const idx = v.beats.indexOf(beat);
+    const neighbor = v.beats[idx + 1] || v.beats[idx - 1];
+    return {
+      do() { v.beats.splice(idx, 1); relinkVoice(v); },
+      undo() { v.beats.splice(idx, 0, beat); relinkVoice(v); },
+      selectAfter: { beat: neighbor },
+      selectUndo: { beat },
+    };
+  }
+
+  function opAddBar() {
+    const score = state.score;
+    const last = score.masterBars[score.masterBars.length - 1];
+    const mb = new M.MasterBar();
+    mb.timeSignatureNumerator = last.timeSignatureNumerator;
+    mb.timeSignatureDenominator = last.timeSignatureDenominator;
+    const bars = [];
+    let firstBeat = null;
+    for (const t of score.tracks) {
+      for (const s of t.staves) {
+        const prev = s.bars[s.bars.length - 1];
+        const bar = new M.Bar();
+        bar.clef = prev.clef;
+        bar.keySignature = prev.keySignature;
+        bar.keySignatureType = prev.keySignatureType;
+        const voices = Math.max(prev.voices.length, 1);
+        for (let k = 0; k < voices; k++) {
+          const v = new M.Voice();
+          bar.addVoice(v);
+          for (let q = 0; q < mb.timeSignatureNumerator; q++) {
+            const b = new M.Beat();
+            b.duration = mb.timeSignatureDenominator;
+            if (k > 0) b.isEmpty = true;
+            v.addBeat(b);
+          }
+        }
+        bars.push({ staff: s, bar });
+        if (t.index === state.trackIndex && s.index === 0) firstBeat = bar.voices[0].beats[0];
+      }
+    }
+    return {
+      do() {
+        score.addMasterBar(mb);
+        for (const { staff, bar } of bars) {
+          staff.addBar(bar);
+          bar.voices.forEach(relinkVoice);
+        }
+      },
+      undo() {
+        score.masterBars.pop();
+        const lastMb = score.masterBars[score.masterBars.length - 1];
+        if (lastMb) lastMb.nextMasterBar = null;
+        for (const { staff } of bars) {
+          staff.bars.pop();
+          const lb = staff.bars[staff.bars.length - 1];
+          if (lb) { lb.nextBar = null; lb.voices.forEach((v) => { const b = v.beats[v.beats.length - 1]; if (b) b.nextBeat = null; }); }
+        }
+      },
+      selectAfter: firstBeat ? { beat: firstBeat } : null,
+      selectUndo: state.sel ? { beat: state.sel.beat } : null,
+    };
+  }
+
+  function command(cmd) {
+    if (!state.score) return;
+    if (cmd === 'undo') return undo();
+    if (cmd === 'redo') return redo();
+    if (cmd === 'addbar') return exec(opAddBar());
+    if (!state.sel) return;
+    const beat = state.sel.beat;
+    if (cmd === 'dur+') exec(opDuration(beat, true));
+    else if (cmd === 'dur-') exec(opDuration(beat, false));
+    else if (cmd === 'insert') exec(opInsertBeat(beat));
+    else if (cmd === 'delbeat') exec(opDeleteBeat(beat));
+  }
+
+  document.querySelectorAll('[data-cmd]').forEach((b) => {
+    b.addEventListener('click', () => command(b.dataset.cmd));
+  });
+
+  $('editToggle').onchange = (e) => setEditing(e.target.checked);
+
+  // ---------- selection drawing ----------
+
+  api.postRenderFinished.on(() => drawSelection());
+
+  function drawSelection(scroll) {
+    const box = $('selBox');
+    if (!state.editing || !state.sel || !api.boundsLookup) { box.hidden = true; return; }
+    const bb = api.boundsLookup.findBeat(state.sel.beat);
+    if (!bb) { box.hidden = true; return; }
+    const r = bb.realBounds;
+    const v = bb.visualBounds;
+    const bar = bb.barBounds.visualBounds;
+    box.hidden = false;
+    box.style.left = r.x + 'px';
+    box.style.width = Math.max(r.w, v.w, 12) + 'px';
+    box.style.top = bar.y + 'px';
+    box.style.height = bar.h + 'px';
+
+    let noteBox = box.firstElementChild;
+    if (!noteBox) { noteBox = document.createElement('div'); noteBox.className = 'sel-note'; box.appendChild(noteBox); }
+    const note = noteOn(state.sel.beat, state.sel.string);
+    const nb = note && bb.notes ? bb.notes.filter((x) => x.note === note).pop() : null;
+    if (nb) {
+      const h = nb.noteHeadBounds;
+      noteBox.hidden = false;
+      noteBox.style.left = (h.x - r.x - 3) + 'px';
+      noteBox.style.top = (h.y - bar.y - 3) + 'px';
+      noteBox.style.width = (h.w + 6) + 'px';
+      noteBox.style.height = (h.h + 6) + 'px';
+    } else {
+      noteBox.hidden = true;
+    }
+    if (scroll) {
+      const top = bar.y - viewport.scrollTop;
+      if (top < 0 || top + bar.h > viewport.clientHeight) viewport.scrollTo({ top: bar.y - 40, behavior: 'smooth' });
+    }
+  }
+
+  function updateEditInfo() {
+    const info = $('editInfo');
+    if (!state.sel) { info.textContent = 'Click a note or beat in the tab'; return; }
+    const { beat, string } = state.sel;
+    const staff = beat.voice.bar.staff;
+    const n = staff.tuning.length;
+    const note = noteOn(beat, string);
+    const bar = beat.voice.bar;
+    const parts = ['Bar ' + (bar.index + 1), 'beat ' + (beat.index + 1), '1/' + beat.duration];
+    if (n) {
+      const label = n - string + 1;
+      parts.push('string ' + label + (note ? ', fret ' + note.fret + ' (' + window.Fretboard.noteName(note.realValue) + ')' : ', empty'));
+    }
+    const fill = barFill(bar);
+    if (fill) parts.push(fill);
+    info.textContent = parts.join(' · ');
+  }
+
+  function barFill(bar) {
+    const expected = bar.masterBar.calculateDuration();
+    const v = bar.voices[0];
+    const actual = v.beats.reduce((sum, b) => sum + b.playbackDuration, 0);
+    const diff = actual - expected;
+    if (!diff) return '';
+    const beats = Math.round((Math.abs(diff) / TICKS_PER_QUARTER) * 100) / 100;
+    return diff > 0 ? 'bar is ' + beats + ' beat(s) too long' : 'bar needs ' + beats + ' more beat(s)';
+  }
+
+  // ---------- keyboard ----------
+
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.type !== 'range' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+
+    if (e.key === ' ' && state.score) { e.preventDefault(); api.playPause(); return; }
+    if ((e.key === 'e' || e.key === 'E') && !ctrl && state.score) { setEditing(!state.editing); return; }
+    if (!state.editing || !state.score) return;
+
+    if (ctrl && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (ctrl && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); redo(); return; }
+    if (!state.sel) return;
+    const { beat, string } = state.sel;
+    const strings = beat.voice.bar.staff.tuning.length;
+
+    if (/^[0-9]$/.test(e.key) && !ctrl && strings) {
+      e.preventDefault();
+      const now = Date.now();
+      let buf = (now - state.digitAt < 800 && state.digitBuf ? state.digitBuf : '') + e.key;
+      if (parseInt(buf, 10) > MAX_FRET) buf = e.key;
+      state.digitBuf = buf;
+      state.digitAt = now;
+      exec(opSetFret(beat, string, parseInt(buf, 10)));
+      previewNote();
+      return;
+    }
+    state.digitBuf = '';
+
+    switch (e.key) {
+      case 'ArrowUp': e.preventDefault(); if (string < strings) selectBeat(beat, string + 1); break;
+      case 'ArrowDown': e.preventDefault(); if (string > 1) selectBeat(beat, string - 1); break;
+      case 'ArrowLeft': e.preventDefault(); if (beat.previousBeat) selectBeat(beat.previousBeat, string, true); break;
+      case 'ArrowRight': e.preventDefault(); if (beat.nextBeat) selectBeat(beat.nextBeat, string, true); break;
+      case 'Delete':
+      case 'Backspace':
+        e.preventDefault();
+        if (ctrl) command('delbeat'); else exec(opSetFret(beat, string, null));
+        break;
+      case 'Insert': e.preventDefault(); command('insert'); break;
+      case '+': case '=': e.preventDefault(); command('dur+'); break;
+      case '-': case '_': e.preventDefault(); command('dur-'); break;
+      case 'Enter': case 'p': case 'P':
+        e.preventDefault();
+        if (api.isReadyForPlayback) api.playBeat(beat);
+        break;
+      case 'Escape': setEditing(false); break;
+    }
+  });
+
+  // ---------- save / download ----------
+
+  function exportGp() {
+    const exporter = new AT.exporter.Gp7Exporter();
+    return exporter.export(state.score, api.settings);
+  }
+
+  $('btnDownload').onclick = () => {
+    if (!state.score) return;
+    try {
+      const bytes = exportGp();
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = baseName(state.lib && state.lib.name) + '.gp';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+      setStatus('Could not export: ' + (e instanceof Error ? e.message : String(e)), true);
+    }
+  };
+
+  $('btnSave').onclick = async () => {
+    if (!state.score) return;
+    try {
+      const bytes = exportGp();
+      const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const name = baseName(state.lib && state.lib.name) + '.gp';
+      const entry = { name, bytes: buf, edited: true, title: state.score.title, artist: state.score.artist };
+      if (state.lib && state.lib.edited && state.lib.id) entry.id = state.lib.id;
+      const rec = await window.TabLibrary.put(entry);
+      state.lib = { id: rec.id, name: rec.name, edited: true };
+      setDirty(false);
+      setStatus('Saved to the library as ' + name);
+      renderLibrary();
+    } catch (e) {
+      setStatus('Could not save: ' + (e instanceof Error ? e.message : String(e)), true);
+    }
+  };
+
+  window.addEventListener('beforeunload', (e) => {
+    if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------- library ----------
+
+  async function renderLibrary() {
+    const list = $('libList');
+    let items = [];
+    try { items = await window.TabLibrary.list(); } catch (e) { list.innerHTML = '<li class="hint">Storage is not available.</li>'; return; }
+    list.innerHTML = '';
+    if (!items.length) { list.innerHTML = '<li class="hint">No files yet.</li>'; return; }
+    for (const it of items) {
+      const li = document.createElement('li');
+      const open = document.createElement('button');
+      open.className = 'lib-open';
+      const title = document.createElement('span');
+      title.className = 'lib-name';
+      title.textContent = it.name + (it.edited ? ' (edited)' : '');
+      const meta = document.createElement('span');
+      meta.className = 'lib-meta';
+      meta.textContent = new Date(it.openedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + Math.max(1, Math.round(it.size / 1024)) + ' KB';
+      open.append(title, meta);
+      open.onclick = async () => {
+        if (!confirmDiscard()) return;
+        const rec = await window.TabLibrary.touch(it.id);
+        if (!rec) return;
+        toggleDrawer('library', false);
+        openBytes(rec.bytes, { id: rec.id, name: rec.name, edited: !!rec.edited });
+      };
+      const del = document.createElement('button');
+      del.className = 'icon-btn';
+      del.innerHTML = '&times;';
+      del.title = 'Remove from library';
+      del.setAttribute('aria-label', 'Remove ' + it.name);
+      del.onclick = async () => {
+        if (!window.confirm('Remove ' + it.name + ' from the library?')) return;
+        await window.TabLibrary.remove(it.id);
+        renderLibrary();
+      };
+      li.append(open, del);
+      list.appendChild(li);
+    }
+  }
+
+  function toggleDrawer(id, on) {
+    const d = $(id);
+    d.hidden = on === undefined ? !d.hidden : !on;
+    if (id === 'library' && !d.hidden) renderLibrary();
+  }
+
+  $('btnLibrary').onclick = () => toggleDrawer('library');
+  $('btnCloseLibrary').onclick = () => toggleDrawer('library', false);
+  $('btnTracks').onclick = () => toggleDrawer('mixer');
+  $('btnCloseMixer').onclick = () => toggleDrawer('mixer', false);
+
+  // ---------- file input and drag and drop ----------
+
+  $('fileInput').onchange = (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) openFile(f);
+    e.target.value = '';
+  };
+  $('btnNew').onclick = newBlankTab;
+
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+    dragDepth++;
+    $('drop').hidden = false;
+  });
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) $('drop').hidden = true;
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    $('drop').hidden = true;
+    const f = e.dataTransfer && e.dataTransfer.files[0];
+    if (f) openFile(f);
+  });
+
+  // ---------- service worker ----------
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* offline support is optional */ });
+  }
+
+  fretboard.show([], 0);
+  window.tabPlayer = { api, state }; // for debugging from the console
+})();
