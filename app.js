@@ -473,7 +473,11 @@
     api.settings.player.scrollMode = on ? AT.ScrollMode.Continuous : AT.ScrollMode.Off;
     api.updateSettings();
   });
-  bindToggle('showFret', (on) => { $('fretPanel').hidden = !on; });
+  // the fret buttons are the stand-in for the fretboard, so they show only while it is hidden
+  bindToggle('showFret', (on) => {
+    $('fretPanel').hidden = !on;
+    document.body.classList.toggle('fret-shown', on);
+  });
 
   // ---------- portrait phone layout ----------
   // On portrait phones the toolbar becomes a vertical rail right of the score: Edit, the edit actions

@@ -524,3 +524,6 @@ body.rail .edit-row { flex-direction: column; align-items: stretch; }
 .menu button:hover, .menu button:focus-visible { background: var(--panel-2); }
 .no-score .menu .score-only { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* fret buttons only while the fretboard is hidden */
+body.fret-shown .fret-pad { display: none !important; }

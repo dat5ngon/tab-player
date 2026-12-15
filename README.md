@@ -13,7 +13,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
 - **Fretboard**: horizontal across the full width with all 24 frets. On portrait phones the toolbar and edit buttons move to a vertical column beside the score and the fret buttons sit in two rows. It shows the notes of the current beat while playing or after a click, tuning and capo aware (4 to 8+ strings). **Lock rotation** keeps the screen in its current orientation (installed app on Android only).
 - **Edit** (toggle Edit or press `E`): click a note or beat in the tab, then:
   - click the fretboard to put a note on that string and fret; click the same note again (or right-click) to remove it
-  - type a fret number (`0`-`24`), `Delete` removes the note; on phones and touch screens a 0-24 fret pad replaces typing
+  - type a fret number (`0`-`24`), `Delete` removes the note; on phones and touch screens with the fretboard turned off, a 0-24 fret pad replaces typing
   - the edit bar has buttons for every action (previous/next beat, Remove note, Longer/Shorter, insert/delete beat, add bar, undo/redo)
   - the fretboard works from the keyboard too: Tab to it, arrows move, Enter places, Delete removes
   - `Up`/`Down` change string, `Left`/`Right` move between beats
