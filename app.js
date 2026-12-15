@@ -889,9 +889,11 @@
 
   function drawSelection(scroll) {
     const box = $('selBox');
-    if (!state.editing || !state.sel || !api.boundsLookup) { box.hidden = true; return; }
+    const badge = $('barBadge');
+    if (!state.editing || !state.sel || !api.boundsLookup) { box.hidden = true; badge.hidden = true; return; }
     const bb = api.boundsLookup.findBeat(state.sel.beat);
-    if (!bb) { box.hidden = true; return; }
+    if (!bb) { box.hidden = true; badge.hidden = true; return; }
+    placeBarBadge(badge, bb.barBounds, state.sel.beat.voice.bar);
     const r = bb.realBounds;
     const v = bb.visualBounds;
     const bar = bb.barBounds.visualBounds;
@@ -939,14 +941,85 @@
     info.textContent = parts.join(' · ');
   }
 
+  // Length of a bar's first voice in beats of its time signature (quarters in 4/4, eighths in 6/8)
+  function barLength(bar) {
+    const mb = bar.masterBar;
+    const unit = (TICKS_PER_QUARTER * 4) / mb.timeSignatureDenominator;
+    const ticks = bar.voices[0].beats.reduce((sum, b) => sum + b.playbackDuration, 0);
+    const actual = Math.round((ticks / unit) * 64) / 64;
+    const expected = mb.timeSignatureNumerator;
+    return { actual, expected, state: actual === expected ? 'full' : actual < expected ? 'short' : 'over' };
+  }
+
+  // 3.5 -> "3½", 0.25 -> "¼", 3.125 -> "3 1/8"
+  function fmtBeats(x) {
+    const whole = Math.floor(x + 1e-9);
+    const frac = Math.round((x - whole) * 64);
+    if (!frac) return String(whole);
+    const sym = { 32: '½', 16: '¼', 48: '¾' }[frac];
+    if (sym) return (whole || '') + sym;
+    let n = frac, d = 64;
+    while (n % 2 === 0) { n /= 2; d /= 2; }
+    return (whole ? whole + ' ' : '') + n + '/' + d;
+  }
+
   function barFill(bar) {
-    const expected = bar.masterBar.calculateDuration();
-    const v = bar.voices[0];
-    const actual = v.beats.reduce((sum, b) => sum + b.playbackDuration, 0);
-    const diff = actual - expected;
+    const { actual, expected } = barLength(bar);
+    const diff = Math.abs(actual - expected);
     if (!diff) return '';
-    const beats = Math.round((Math.abs(diff) / TICKS_PER_QUARTER) * 100) / 100;
-    return diff > 0 ? 'bar is ' + beats + ' beat(s) too long' : 'bar needs ' + beats + ' more beat(s)';
+    const n = fmtBeats(diff);
+    const unit = diff > 1 ? 'beats' : 'beat';
+    return actual > expected ? 'bar is ' + n + ' ' + unit + ' too long' : 'bar needs ' + n + ' more ' + unit;
+  }
+
+  // Small "3½ / 4" pill for the bar being edited. It tries spots around the bar (below right, below left,
+  // above right, above left) and takes the first one that touches nothing drawn in the score.
+  function placeBarBadge(badge, barBounds, bar) {
+    const { actual, expected, state: fill } = barLength(bar);
+    badge.textContent = fmtBeats(actual) + ' / ' + expected;
+    badge.className = 'bar-badge ' + fill;
+    badge.hidden = false;
+    const mb = barBounds.masterBarBounds || barBounds; // spans every staff of this bar
+    const vis = mb.visualBounds;
+    const w = badge.offsetWidth, h = badge.offsetHeight;
+    const host = $('alphaTab');
+    const maxY = host.offsetHeight - h - 1;
+    const right = vis.x + vis.w - w - 2, left = vis.x + 2;
+    const below = vis.y + vis.h + 2, above = vis.y - h - 2;
+    const spots = [[right, below], [left, below], [right, above], [left, above]];
+    const items = drawnItemsNear(host, vis.x, vis.y - h - 4, vis.w, vis.h + 2 * h + 8);
+    // music symbols: alphaTab's own extents of every bar (their font boxes are far taller than the glyphs)
+    for (const sys of api.boundsLookup.staffSystems) {
+      for (const m of sys.bars) items.push(m.visualBounds);
+    }
+    for (const [x, y] of spots) {
+      if (y < 0 || y > maxY || x < 0) continue;
+      const hit = items.some((q) => q.x < x + w + 2 && q.x + q.w > x - 2 && q.y < y + h + 2 && q.y + q.h > y - 2);
+      if (hit) continue;
+      badge.style.left = x + 'px';
+      badge.style.top = y + 'px';
+      return;
+    }
+    badge.hidden = true;
+  }
+
+  // Rectangles (in score coordinates) of text and lines alphaTab drew in an area. Music symbols (font
+  // "alphaTab") are left out: the browser reports their font box, many times the glyph's real size.
+  function drawnItemsNear(host, x, y, w, h) {
+    const hr = host.getBoundingClientRect();
+    const area = { l: hr.left + x, t: hr.top + y, r: hr.left + x + w, b: hr.top + y + h };
+    const out = [];
+    for (const svg of host.querySelectorAll('svg')) {
+      const sr = svg.getBoundingClientRect();
+      if (sr.right < area.l || sr.left > area.r || sr.bottom < area.t || sr.top > area.b) continue;
+      for (const el of svg.querySelectorAll('text, path, rect, line, polyline, polygon, circle, ellipse, use, image')) {
+        const q = el.getBoundingClientRect();
+        if ((!q.width && !q.height) || q.right < area.l || q.left > area.r || q.bottom < area.t || q.top > area.b) continue;
+        if (el.tagName === 'text' && /alphaTab/i.test(getComputedStyle(el).fontFamily)) continue;
+        out.push({ x: q.left - hr.left, y: q.top - hr.top, w: q.width, h: q.height });
+      }
+    }
+    return out;
   }
 
   // ---------- keyboard ----------

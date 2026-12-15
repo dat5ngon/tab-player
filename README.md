@@ -19,7 +19,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
   - `Up`/`Down` change string, `Left`/`Right` move between beats
   - `+`/`-` shorter/longer note, `Insert` adds a rest after the beat, `Ctrl+Delete` deletes the beat, Add bar appends a bar
   - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo; `?` (or Shortcuts) lists every shortcut
-  - the edit bar shows when a bar is too long or too short
+  - a small pill next to the bar being edited shows its length in beats, e.g. `3½ / 4` (green full, amber short, red too long); the edit bar says how much is missing or extra
 - **New**: start a blank 8-bar tab in standard tuning.
 - **Library**: files you open and versions you save stay in this browser (IndexedDB).
 - **Google Drive backup**: in the Library, Back up copies your tabs to Google Drive through [Safe Place](https://dat5ngon.github.io/safe-place/) (folder `SafePlace/tab-player`, real `.gp`/`.gp5` files plus `library.json`); Restore brings them into another browser or device. Sign in to Safe Place first. Back up only adds and updates: removing a tab from the library keeps it in Drive.
