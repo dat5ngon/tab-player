@@ -859,6 +859,26 @@
   $('editToggle').onclick = () => setEditing(!state.editing);
   $('btnHelp').onclick = () => $('helpDialog').showModal();
 
+  // "More" menu (narrow screens): each item presses the button it stands for
+  const moreMenu = $('moreMenu');
+  function setMenu(open) {
+    moreMenu.hidden = !open;
+    $('btnMore').setAttribute('aria-expanded', String(open));
+    if (open) { const first = moreMenu.querySelector('button:not([hidden])'); if (first) first.focus(); }
+  }
+  $('btnMore').onclick = (e) => { e.stopPropagation(); setMenu(moreMenu.hidden); };
+  moreMenu.querySelectorAll('[data-menu]').forEach((item) => {
+    item.addEventListener('click', () => { setMenu(false); $(item.dataset.menu).click(); });
+  });
+  document.addEventListener('click', (e) => { if (!moreMenu.hidden && !e.target.closest('.more')) setMenu(false); });
+  moreMenu.addEventListener('keydown', (e) => {
+    const items = [...moreMenu.querySelectorAll('button')].filter((b) => b.offsetParent);
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { setMenu(false); $('btnMore').focus(); e.stopPropagation(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  });
+
   // ---------- selection drawing ----------
 
   api.postRenderFinished.on(() => drawSelection());

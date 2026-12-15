@@ -17,8 +17,8 @@
   </div>
 
   <header class="topbar">
-    <button class="btn lib-btn" id="btnLibrary" title="Your saved and opened tabs" aria-expanded="false" aria-controls="library">
-      <span aria-hidden="true">&#9776;</span> Library
+    <button class="btn lib-btn" id="btnLibrary" title="Your saved and opened tabs" aria-label="Library" aria-expanded="false" aria-controls="library">
+      <span aria-hidden="true">&#9776;</span><span class="lib-label" aria-hidden="true"> Library</span>
     </button>
     <div class="song">
       <div class="song-title"><span id="songTitle">Tab Player</span> <span class="dirty" id="dirtyMark" hidden><span aria-hidden="true">&#9679;</span> Unsaved</span></div>
@@ -27,10 +27,19 @@
     <div class="top-actions">
       <button class="btn primary" id="btnOpen" title="Open a Guitar Pro, MusicXML or alphaTex file">Open</button>
       <input type="file" id="fileInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.gp8,.xml,.musicxml,.mxl,.capx,.tex" hidden>
-      <button class="btn" id="btnLink" title="Open a tab file from a link">Link</button>
-      <button class="btn" id="btnNew" title="Start a blank tab">New</button>
+      <button class="btn secondary" id="btnLink" title="Open a tab file from a link">Link</button>
+      <button class="btn secondary" id="btnNew" title="Start a blank tab">New</button>
       <button class="btn score-only" id="btnSave" title="Save your changes in this browser's library" disabled>Save<span class="wide"> to library</span></button>
-      <button class="btn score-only" id="btnDownload" title="Download as a .gp file (Guitar Pro 7 and later)">Download .gp</button>
+      <button class="btn score-only secondary" id="btnDownload" title="Download as a .gp file (Guitar Pro 7 and later)">Download .gp</button>
+      <div class="more">
+        <button class="btn more-btn" id="btnMore" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="More">&#8943;<span class="sr-only"> More</span></button>
+        <div class="menu" id="moreMenu" role="menu" hidden>
+          <button role="menuitem" data-menu="btnLink">Open a link</button>
+          <button role="menuitem" data-menu="btnNew">New tab</button>
+          <button role="menuitem" class="score-only" data-menu="btnDownload">Download .gp</button>
+          <button role="menuitem" data-menu="btnHelp">Keyboard shortcuts</button>
+        </div>
+      </div>
     </div>
   </header>
 

@@ -209,6 +209,8 @@
       });
       outer.addEventListener('keydown', (e) => this.onKey(e));
       outer.addEventListener('focus', () => {
+        // the keyboard position ring is for keyboard users only, not after a tap or click
+        if (!outer.matches(':focus-visible')) return;
         if (this.cursorString) this.focus.string = this.cursorString;
         this.moveFocus(0, 0);
       });
@@ -253,6 +255,8 @@
     // keyboard: arrows move, Enter/Space places a note, Delete removes the note on that string
     onKey(e) {
       if (!this.editable) return;
+      // first key press: start from the selected string if the ring is not showing yet
+      if (this.focusRing.style.display === 'none' && this.cursorString) this.focus.string = this.cursorString;
       const k = e.key;
       const v = this.vertical;
       if (k === 'ArrowLeft') v ? this.moveFocus(-1, 0) : this.moveFocus(0, -1);
