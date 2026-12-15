@@ -33,11 +33,10 @@
       this.editable = false;
       this.fretW = 52;
       this.openW = 60;
-      this.gap = 26;          // distance between strings
-      this.vertical = false;  // nut at the top, low string on the left (portrait phones)
+      this.gap = 26; // distance between strings
       this.focus = { string: 1, fret: 0 }; // keyboard position
       this.build();
-      // always span the long edge of the panel; rebuild when it changes
+      // always span the full width of the panel; rebuild when the width changes
       if (window.ResizeObserver) {
         let t = 0;
         new ResizeObserver(() => {
@@ -52,22 +51,14 @@
 
     get strings() { return this.tuning.length; }
 
-    // The frets share the long edge of the panel (its width, or its height when vertical).
+    // The open-string column narrows on small screens; the frets share the rest of the width.
     calcFretW() {
       const cs = getComputedStyle(this.scroller);
-      const inner = this.vertical
-        ? (this.scroller.clientHeight || 600) - parseFloat(cs.paddingTop || 0) - parseFloat(cs.paddingBottom || 0)
-        : (this.scroller.clientWidth || 1300) - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
-      // short screens (landscape phones) get closer strings so the score keeps some height
-      this.gap = this.vertical ? 22 : (window.innerHeight < 500 ? 18 : 26);
-      this.openW = this.vertical ? 50 : (inner < 700 ? 34 : 60);
+      const inner = (this.scroller.clientWidth || 1300) - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
+      this.openW = inner < 700 ? 34 : 60;
+      // phones and short screens get closer strings so the score keeps some height
+      this.gap = window.innerHeight < 500 ? 18 : (window.innerWidth <= 700 ? 21 : 26);
       return Math.max(8, (inner - this.openW - RIGHT_PAD) / this.frets);
-    }
-
-    setVertical(on) {
-      if (this.vertical === !!on) return;
-      this.vertical = !!on;
-      this.build();
     }
 
     // sizes that follow the fret width so marks never overlap on narrow boards
@@ -119,15 +110,6 @@
       return 16 + (this.strings - s) * this.gap;
     }
 
-    // Text that stays upright when the board is turned: a group at (x, y), counter-rotated when vertical
-    text(parent, x, y, content, cls, size) {
-      const grp = el('g', { transform: `translate(${x},${y})` + (this.vertical ? ' rotate(-90)' : '') }, parent);
-      const t = el('text', { y: (size || 11) * 0.36, class: cls, 'text-anchor': 'middle' }, grp);
-      if (size) t.setAttribute('font-size', size);
-      t.textContent = content;
-      return t;
-    }
-
     describe(s, fret) {
       return 'String ' + (this.strings - s + 1) + ', fret ' + fret + ', ' + noteName(this.pitch(s, fret));
     }
@@ -142,15 +124,12 @@
       }
       const g = this.geometry();
       const z = this.sizes();
-      const [vw, vh] = this.vertical ? [g.height, g.width] : [g.width, g.height];
-      const outer = el('svg', {
-        viewBox: `0 0 ${vw} ${vh}`, width: vw, height: vh, class: 'fb-svg' + (this.vertical ? ' fb-vertical' : ''),
+      const svg = el('svg', {
+        viewBox: `0 0 ${g.width} ${g.height}`, width: g.width, height: g.height, class: 'fb-svg',
         role: 'application', 'aria-roledescription': 'fretboard', 'aria-label': 'Fretboard',
         tabindex: this.editable ? '0' : '-1',
       }, this.host);
-      this.svg = outer;
-      // everything is drawn horizontally; when vertical this quarter turn puts the nut at the top and the low string on the left
-      const svg = el('g', { transform: this.vertical ? `matrix(0 1 -1 0 ${g.height} 0)` : '' }, outer);
+      this.svg = svg;
       const boardTop = g.top - 8, boardBottom = g.top + (g.n - 1) * g.gap + 8;
       el('rect', { x: g.openW, y: boardTop, width: this.frets * g.fretW, height: boardBottom - boardTop, class: 'fb-wood', rx: 3 }, svg);
 
@@ -166,7 +145,8 @@
         el('line', { x1: x, y1: boardTop, x2: x, y2: boardBottom, class: 'fb-fret' }, svg);
         // on narrow boards number only the inlay frets
         if (z.numEvery === 'all' || INLAYS.includes(f) || DOUBLE_INLAYS.includes(f) || f === 1) {
-          this.text(svg, this.fretX(f), g.height - 8, f, 'fb-fretnum');
+          const t = el('text', { x: this.fretX(f), y: g.height - 4, class: 'fb-fretnum' }, svg);
+          t.textContent = f;
         }
       }
       el('rect', { x: g.openW - 4, y: boardTop, width: 6, height: boardBottom - boardTop, class: 'fb-nut' }, svg);
@@ -183,9 +163,9 @@
         const y = this.stringY(s);
         const width = 0.8 + ((g.n - s) / Math.max(g.n - 1, 1)) * 2.6;
         el('line', { x1: g.openW, y1: y, x2: g.openW + this.frets * g.fretW, y2: y, class: 'fb-string', 'stroke-width': width.toFixed(2) }, svg);
+        const label = el('text', { x: this.openW < 50 ? 3 : 6, y: y + 4, class: 'fb-open' }, svg);
         // the highest string is lowercase when it shares its name with the lowest (e over E)
-        const name = s === g.n && g.n > 1 && nameOf(s) === nameOf(1) ? nameOf(s).toLowerCase() : nameOf(s);
-        this.text(svg, this.vertical ? 9 : (this.openW < 50 ? 8 : 11), y, name, 'fb-open', 12);
+        label.textContent = s === g.n && g.n > 1 && nameOf(s) === nameOf(1) ? nameOf(s).toLowerCase() : nameOf(s);
       }
 
       this.markLayer = el('g', {}, svg);
@@ -193,28 +173,28 @@
       this.focusRing.style.display = 'none';
       this.hover = el('g', { class: 'fb-hover' }, svg);
       el('circle', { r: z.markR - 1 }, this.hover);
-      this.hoverText = el('text', { y: z.font * 0.36, 'font-size': z.font, transform: this.vertical ? 'rotate(-90)' : '' }, this.hover);
+      this.hoverText = el('text', { y: z.font * 0.36, 'font-size': z.font }, this.hover);
       this.hover.style.display = 'none';
 
-      outer.addEventListener('pointermove', (e) => this.onMove(e));
-      outer.addEventListener('pointerleave', () => { this.hover.style.display = 'none'; });
-      outer.addEventListener('click', (e) => {
+      svg.addEventListener('pointermove', (e) => this.onMove(e));
+      svg.addEventListener('pointerleave', () => { this.hover.style.display = 'none'; });
+      svg.addEventListener('click', (e) => {
         this.hover.style.display = 'none';
         const pos = this.posFromEvent(e);
         if (pos && this.onPick) this.onPick(pos.string, pos.fret, e, false);
       });
-      outer.addEventListener('contextmenu', (e) => {
+      svg.addEventListener('contextmenu', (e) => {
         const pos = this.posFromEvent(e);
         if (pos && this.onPick && this.editable) { e.preventDefault(); this.onPick(pos.string, pos.fret, e, true); }
       });
-      outer.addEventListener('keydown', (e) => this.onKey(e));
-      outer.addEventListener('focus', () => {
+      svg.addEventListener('keydown', (e) => this.onKey(e));
+      svg.addEventListener('focus', () => {
         // the keyboard position ring is for keyboard users only, not after a tap or click
-        if (!outer.matches(':focus-visible')) return;
+        if (!svg.matches(':focus-visible')) return;
         if (this.cursorString) this.focus.string = this.cursorString;
         this.moveFocus(0, 0);
       });
-      outer.addEventListener('blur', () => { this.focusRing.style.display = 'none'; });
+      svg.addEventListener('blur', () => { this.focusRing.style.display = 'none'; });
       this.drawMarks();
     }
 
@@ -230,12 +210,8 @@
       if (!this.svg) return null;
       const g = this.geometry();
       const r = this.svg.getBoundingClientRect();
-      const [vw, vh] = this.vertical ? [g.height, g.width] : [g.width, g.height];
-      const px = (e.clientX - r.left) * (vw / r.width);
-      const py = (e.clientY - r.top) * (vh / r.height);
-      // undo the quarter turn: screen down is along the frets, screen left is toward the low string
-      const x = this.vertical ? py : px;
-      const y = this.vertical ? g.height - px : py;
+      const x = (e.clientX - r.left) * (g.width / r.width);
+      const y = (e.clientY - r.top) * (g.height / r.height);
       const s = g.n - Math.round((y - g.top) / g.gap);
       if (s < 1 || s > g.n) return null;
       const fret = x < g.openW ? 0 : Math.floor((x - g.openW) / g.fretW) + 1;
@@ -258,11 +234,10 @@
       // first key press: start from the selected string if the ring is not showing yet
       if (this.focusRing.style.display === 'none' && this.cursorString) this.focus.string = this.cursorString;
       const k = e.key;
-      const v = this.vertical;
-      if (k === 'ArrowLeft') v ? this.moveFocus(-1, 0) : this.moveFocus(0, -1);
-      else if (k === 'ArrowRight') v ? this.moveFocus(1, 0) : this.moveFocus(0, 1);
-      else if (k === 'ArrowUp') v ? this.moveFocus(0, -1) : this.moveFocus(1, 0);
-      else if (k === 'ArrowDown') v ? this.moveFocus(0, 1) : this.moveFocus(-1, 0);
+      if (k === 'ArrowLeft') this.moveFocus(0, -1);
+      else if (k === 'ArrowRight') this.moveFocus(0, 1);
+      else if (k === 'ArrowUp') this.moveFocus(1, 0);
+      else if (k === 'ArrowDown') this.moveFocus(-1, 0);
       else if (k === 'Home') this.moveFocus(0, -this.frets);
       else if (k === 'End') this.moveFocus(0, this.frets);
       else if (k === 'Enter' || k === ' ') { if (this.onPick) this.onPick(this.focus.string, this.focus.fret, e, false); }
@@ -314,7 +289,7 @@
         if (m.string < 1 || m.string > g.n) continue;
         const grp = el('g', { class: 'fb-mark fb-' + (m.kind || 'play'), transform: `translate(${this.fretX(Math.min(m.fret, this.frets))},${this.stringY(m.string)})` }, this.markLayer);
         el('circle', { r: z.markR }, grp);
-        const t = el('text', { y: z.font * 0.36, 'font-size': z.font, transform: this.vertical ? 'rotate(-90)' : '' }, grp);
+        const t = el('text', { y: z.font * 0.36, 'font-size': z.font }, grp);
         t.textContent = m.dead ? 'x' : noteName(this.pitch(m.string, m.fret)).replace(/-?\d+$/, '');
       }
     }

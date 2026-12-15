@@ -475,53 +475,53 @@
   });
   bindToggle('showFret', (on) => { $('fretPanel').hidden = !on; });
 
-  // ---------- fretboard direction ----------
-  // Portrait phones get a vertical fretboard beside the score. "Lock rotation" keeps the current
-  // direction (localStorage tabPlayerFretLock = 'v' | 'h') and, where allowed, locks the screen too.
+  // ---------- portrait phone layout ----------
+  // On portrait phones the toolbar becomes a vertical rail right of the score: Edit, the edit actions
+  // (moved in from the edit bar), then track, mixer, view and zoom. The fretboard stays horizontal.
 
   const portraitPhone = window.matchMedia('(orientation: portrait) and (max-width: 700px)');
 
-  function fretVertical() {
-    const lock = localStorage.getItem('tabPlayerFretLock');
-    if (lock === 'v') return true;
-    if (lock === 'h') return false;
-    return portraitPhone.matches;
-  }
-
-  function applyFretOrientation() {
-    const v = fretVertical();
-    const panel = $('fretPanel');
+  function applyLayout() {
+    const rail = portraitPhone.matches;
     const main = document.querySelector('.main');
-    document.body.classList.toggle('fb-vertical', v);
-    if (v && panel.parentElement !== main) main.appendChild(panel);
-    if (!v && panel.parentElement === main) document.body.insertBefore(panel, document.querySelector('.player'));
-    fretboard.setVertical(v);
-    updateFretboard();
+    const toolbar = document.querySelector('.toolbar');
+    const actions = document.querySelector('.edit-actions');
+    document.body.classList.toggle('rail', rail);
+    if (rail) {
+      if (toolbar.parentElement !== main) main.appendChild(toolbar);
+      if (actions.parentElement !== toolbar) toolbar.appendChild(actions);
+    } else {
+      if (toolbar.parentElement === main) document.body.insertBefore(toolbar, main);
+      if (actions.parentElement === toolbar) document.querySelector('.edit-row').appendChild(actions);
+    }
+    drawSelection();
   }
+  portraitPhone.addEventListener('change', applyLayout);
 
-  // Browsers allow this only in the installed app or full screen (Android); elsewhere it is refused.
+  // "Lock rotation" asks the browser to keep the screen in its current orientation. Browsers allow
+  // this only in the installed app or full screen (Android); elsewhere the request is refused.
+  const SCREEN_LOCK_KEY = 'tabPlayerScreenLock';
+  localStorage.removeItem('tabPlayerFretLock'); // setting from the removed vertical fretboard
+
   function lockScreen(on) {
     const so = screen.orientation;
     if (!so) return;
     if (!on) { try { so.unlock(); } catch (e) { /* not locked */ } return; }
     if (!so.lock) return;
     so.lock(so.type.startsWith('portrait') ? 'portrait' : 'landscape').catch(() => {
-      setStatus('The fretboard keeps its direction. This browser does not let a web page lock the screen itself; the installed app on Android can.');
+      setStatus('This browser does not let a web page lock the screen rotation. The installed app on Android can.');
     });
   }
 
   bindToggle('lockRot', (on) => {
-    if (on) localStorage.setItem('tabPlayerFretLock', document.body.classList.contains('fb-vertical') ? 'v' : 'h');
-    else localStorage.removeItem('tabPlayerFretLock');
+    if (on) localStorage.setItem(SCREEN_LOCK_KEY, '1');
+    else localStorage.removeItem(SCREEN_LOCK_KEY);
     lockScreen(on);
-    applyFretOrientation();
   });
-
-  if (localStorage.getItem('tabPlayerFretLock')) {
+  if (localStorage.getItem(SCREEN_LOCK_KEY)) {
     $('lockRot').setAttribute('aria-pressed', 'true');
     lockScreen(true);
   }
-  portraitPhone.addEventListener('change', applyFretOrientation);
 
   // ---------- view ----------
 
@@ -1251,7 +1251,7 @@
   }
 
   fretboard.show([], 0);
-  applyFretOrientation();
+  applyLayout();
   renderRecent();
   openFromQuery();
   window.tabPlayer = { api, state }; // for debugging from the console

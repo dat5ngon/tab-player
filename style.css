@@ -417,17 +417,46 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 .cloud-status { font-size: 13px; color: var(--muted); margin: 8px 0 0; min-height: 1em; }
 .cloud-status.error { color: var(--danger); }
 
-/* vertical fretboard: a column beside the score (portrait phones, or locked) */
-body.fb-vertical .main > .fretpanel {
+/* portrait phones: the toolbar is a vertical rail right of the score (applyLayout moves it into .main) */
+body.rail .main > .toolbar {
   order: 1;
   flex: 0 0 auto;
-  border-top: 0;
+  width: 116px;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-bottom: 0;
   border-left: 1px solid var(--line);
-  display: flex;
 }
-body.fb-vertical .main > .fretpanel[hidden] { display: none !important; }
-body.fb-vertical .fret-scroll { height: 100%; padding: 6px 4px; }
-body.fb-vertical .drawer.right { order: 2; }
+body.rail .main > .toolbar > * { flex-shrink: 0; max-width: 100%; }
+body.rail .toolbar select { width: 100%; padding: 6px 4px; font-size: 13px; }
+body.rail .toolbar .btn { justify-content: center; }
+body.rail #editToggle { order: -2; padding: 6px; font-size: 14px; }
+body.rail .toolbar .edit-actions {
+  order: -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  overflow: visible;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+body.rail .toolbar .edit-actions .btn { padding: 4px 3px; font-size: 12px; white-space: normal; text-align: center; line-height: 1.12; min-height: 32px; }
+/* pairs: arrows, Longer/Shorter, Insert/Delete beat, Undo/Redo; full width: Remove note, Add bar */
+body.rail .toolbar .edit-actions [data-cmd="delnote"], body.rail .toolbar .edit-actions [data-cmd="addbar"] { grid-column: 1 / -1; }
+body:not(.editing) .toolbar .edit-actions { display: none; }
+body.rail .toolbar .status { margin: 0; font-size: 12px; white-space: normal; }
+body.rail .drawer.right { order: 2; }
+body.rail .edit-row { flex-direction: column; align-items: stretch; }
+/* fret buttons in two rows (0-12, 13-24) instead of a scrolling strip */
+@media (max-width: 700px) {
+  .fret-pad { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; overflow: visible; }
+  .fret-key { min-width: 0; min-height: 32px; padding: 0; font-size: 13px; }
+}
 
 /* short screens (landscape phones): keep room for the score */
 @media (max-height: 500px) {
