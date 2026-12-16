@@ -18,6 +18,9 @@
     dirty: false,
     editing: false,
     sel: null,        // { beat, string }
+    range: null,      // { from, to } beats for Copy (drag, Shift+click, Shift+arrows)
+    copyFrom: null,   // first beat while the Copy button waits for a tap on the last one
+    clip: null,       // copied beats as plain data, kept across files: { groups: [{ num, den, beats }] }
     undo: [],
     redo: [],
     playing: false,
@@ -321,6 +324,8 @@
     state.undo = [];
     state.redo = [];
     state.sel = null;
+    clearRange();
+    state.copyFrom = null;
     state.activeBeats = [];
     $('empty').hidden = true;
     document.body.classList.remove('no-score');
@@ -652,12 +657,41 @@
     const near = nearestNote(beat, lastPointer);
     const keep = near ? near.string
       : state.sel && state.sel.beat === beat ? state.sel.string : (state.sel ? state.sel.string : beat.voice.bar.staff.tuning.length);
+    // after the Copy button without a range, the next tap picks the last beat to copy (touch screens
+    // have no drag selection or Shift)
+    if (state.copyFrom) {
+      const from = state.copyFrom;
+      endCopyMode();
+      selectBeat(beat, keep);
+      setRange(from, beat);
+      state.range.shift = true; // redraw the highlight after alphaTab ends its own selection
+      copySelection();
+      return;
+    }
+    // Shift+click extends the range from its start (or the selected beat); a plain press starts one
+    if (lastPointer && lastPointer.shift && state.sel) state.range = { from: (state.range && state.range.from) || state.sel.beat, to: beat, shift: true };
+    else state.range = { from: beat, to: beat };
     selectBeat(beat, keep);
+  });
+
+  // dragging across the tab (alphaTab draws the highlight) sets the range for Copy
+  api.beatMouseMove.on((beat) => {
+    if (state.editing && pointerDown && state.range && beat) state.range.to = beat;
+  });
+  api.beatMouseUp.on((beat) => {
+    if (!state.editing || !state.range) return;
+    if (state.range.shift) {
+      // alphaTab ends its own selection on the pressed beat; draw the extended range after it
+      const { from, to } = state.range;
+      setTimeout(() => setRange(from, to), 0);
+    } else if (beat) state.range.to = beat;
   });
 
   // where the last press in the score was (client coordinates), for nearestNote
   let lastPointer = null;
-  viewport.addEventListener('pointerdown', (e) => { lastPointer = { x: e.clientX, y: e.clientY }; }, true);
+  let pointerDown = false;
+  viewport.addEventListener('pointerdown', (e) => { lastPointer = { x: e.clientX, y: e.clientY, shift: e.shiftKey }; pointerDown = true; }, true);
+  window.addEventListener('pointerup', () => { pointerDown = false; }, true);
 
   function nearestNote(beat, pt) {
     if (!pt || !beat.notes.length || !api.boundsLookup) return null;
@@ -695,6 +729,8 @@
   // An op is { do(), undo(), select? } and changes the model in place.
   function exec(op) {
     if (!op) return;
+    if (state.range && state.range.from !== state.range.to) clearRange(); // its beats may move
+    endCopyMode();
     const target = (op.selectAfter && op.selectAfter.beat) || (state.sel && state.sel.beat);
     op.do();
     // a bar left short by the edit is completed with rests, as one undo step with the edit
@@ -1006,20 +1042,349 @@
     };
   }
 
+  // ---------- copy / paste ----------
+  // The range is the beats between range.from and range.to (drag across the tab, Shift+click or
+  // Shift+Left/Right); without one, Copy takes the selected beat. The clipboard holds plain data
+  // (beat and note fields, grouped by bar) so one copy can be pasted many times, also into another file.
+
+  const SKIP_FIELDS = new Set(['id', 'index', 'displayStart', 'playbackStart', 'displayDuration', 'playbackDuration', 'graceIndex', 'chordId']);
+
+  function plainFields(src) {
+    const out = {};
+    for (const k of Object.keys(src)) {
+      if (SKIP_FIELDS.has(k) || !/^[a-z][A-Za-z]{2,}$/.test(k)) continue;
+      const v = src[k];
+      if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') out[k] = v;
+      else if (Array.isArray(v) && v.length && v.every((p) => p instanceof M.BendPoint)) out[k] = v.map((p) => [p.offset, p.value]);
+    }
+    return out;
+  }
+
+  function applyFields(dst, fields) {
+    for (const [k, v] of Object.entries(fields)) dst[k] = Array.isArray(v) ? v.map(([o, val]) => new M.BendPoint(o, val)) : v;
+  }
+
+  function beatData(b) {
+    return { fields: plainFields(b), ticks: b.playbackDuration, notes: b.notes.map(plainFields) };
+  }
+
+  function makeBeat(data, strings) {
+    const b = new M.Beat();
+    applyFields(b, data.fields);
+    for (const nd of data.notes) {
+      if (nd.string > strings) continue; // e.g. a 6-string part pasted into a bass
+      const n = new M.Note();
+      applyFields(n, nd);
+      b.addNote(n);
+    }
+    return b;
+  }
+
+  // beats of the range in time order (the selected beat's voice), or just the selected beat
+  function rangeBeats() {
+    if (!state.sel) return [];
+    const r = state.range;
+    const staff = state.sel.beat.voice.bar.staff;
+    if (!r || r.from === r.to || r.from.voice.bar.staff !== staff || r.to.voice.bar.staff !== staff) return [state.sel.beat];
+    const key = (b) => b.voice.bar.index * 1e7 + b.playbackStart;
+    const [a, z] = key(r.from) <= key(r.to) ? [r.from, r.to] : [r.to, r.from];
+    const vi = state.sel.beat.voice.index;
+    const out = [];
+    for (let i = a.voice.bar.index; i <= z.voice.bar.index; i++) {
+      const v = a.voice.bar.staff.bars[i].voices[vi];
+      if (!v) continue;
+      for (const b of v.beats) if (key(b) >= key(a) && key(b) <= key(z)) out.push(b);
+    }
+    return out.length ? out : [state.sel.beat];
+  }
+
+  function setRange(from, to) {
+    state.range = { from, to };
+    try {
+      if (from === to) api.clearPlaybackRangeHighlight();
+      else { api.highlightPlaybackRange(from, to); api.applyPlaybackRangeFromHighlight(); }
+    } catch (e) { /* the highlight is a visual aid only */ }
+  }
+
+  // plain arrows move the selection and drop the range
+  function collapseRange() {
+    if (state.range && state.range.from !== state.range.to) clearRange();
+    state.range = { from: state.sel.beat, to: state.sel.beat };
+  }
+
+  // Also drops alphaTab's own selection: clearPlaybackRangeHighlight keeps its start/end beats and
+  // redraws them after each render, which fails once those beats are gone (new file, paste, delete).
+  function clearRange() {
+    state.range = null;
+    try { api.highlightPlaybackRange(null, null); api.playbackRange = null; } catch (e) { /* visual aid only */ }
+  }
+
+  function endCopyMode() {
+    if (!state.copyFrom) return;
+    state.copyFrom = null;
+    document.querySelector('[data-cmd="copy"]').setAttribute('aria-pressed', 'false');
+  }
+
+  // Copy button: copies the range; with only one beat selected it first asks for the last beat
+  // (tap Copy again to copy just the selected beat)
+  function copyButton() {
+    const r = state.range;
+    if (state.copyFrom || (r && r.from !== r.to)) { endCopyMode(); copySelection(); return; }
+    if (!state.sel) return;
+    state.copyFrom = state.sel.beat;
+    document.querySelector('[data-cmd="copy"]').setAttribute('aria-pressed', 'true');
+    setStatus('Tap the last beat to copy, or Copy again for this beat only.');
+  }
+
+  function copySelection() {
+    const beats = rangeBeats();
+    if (!beats.length) return;
+    const groups = [];
+    for (const b of beats) {
+      const bar = b.voice.bar;
+      let g = groups[groups.length - 1];
+      if (!g || g.barIndex !== bar.index) {
+        g = { barIndex: bar.index, num: bar.masterBar.timeSignatureNumerator, den: bar.masterBar.timeSignatureDenominator, beats: [] };
+        groups.push(g);
+      }
+      g.beats.push(beatData(b));
+    }
+    state.clip = { groups: groups.map(({ num, den, beats: bs }) => ({ num, den, beats: bs })) };
+    $('btnPaste').disabled = false;
+    const bars = groups.length > 1 ? ` from ${groups.length} bars` : '';
+    setStatus(`Copied ${beats.length} beat${beats.length === 1 ? '' : 's'}${bars}. Select where it goes, then Paste.`);
+  }
+
+  // Structural edits (paste) record the bar and beat lists before and after, so undo and redo just
+  // swap the lists back in. Pasted beats are new objects; existing beats are never changed.
+  function allStaves() {
+    return state.score.tracks.flatMap((t) => t.staves);
+  }
+
+  function snapshot() {
+    const voices = [];
+    for (const st of allStaves()) for (const bar of st.bars) for (const v of bar.voices) voices.push([v, v.beats.slice()]);
+    return { mbs: state.score.masterBars.slice(), staves: allStaves().map((st) => [st, st.bars.slice()]), voices };
+  }
+
+  function restore(snap) {
+    state.score.masterBars = snap.mbs.slice();
+    for (const [st, bars] of snap.staves) st.bars = bars.slice();
+    for (const [v, beats] of snap.voices) v.beats = beats.slice();
+    relinkScore();
+  }
+
+  // indexes and previous/next links of master bars, bars and beats after bars were inserted
+  function relinkScore() {
+    const score = state.score;
+    score.masterBars.forEach((mb, i, a) => {
+      mb.score = score;
+      mb.index = i;
+      mb.previousMasterBar = a[i - 1] || null;
+      mb.nextMasterBar = a[i + 1] || null;
+    });
+    score.rebuildRepeatGroups();
+    for (const st of allStaves()) {
+      st.bars.forEach((bar, i, a) => {
+        bar.staff = st;
+        bar.index = i;
+        bar.previousBar = a[i - 1] || null;
+        bar.nextBar = a[i + 1] || null;
+        bar.voices.forEach((v, k) => { v.bar = bar; v.index = k; });
+      });
+    }
+    for (const st of allStaves()) for (const bar of st.bars) bar.voices.forEach(relinkVoice);
+  }
+
+  function structuralOp(mutate) {
+    const before = snapshot();
+    const selectUndo = state.sel ? { beat: state.sel.beat, string: state.sel.string } : null;
+    const select = mutate();
+    relinkScore();
+    const after = snapshot();
+    restore(before);
+    if (!select) return null;
+    return { do() { restore(after); }, undo() { restore(before); }, selectAfter: select, selectUndo };
+  }
+
+  // rests that fill [from, to) ticks, each the largest that fits and starts on a multiple of its length
+  function restsBetween(from, to) {
+    const out = [];
+    let pos = from;
+    while (to - pos >= 60) {
+      const left = to - pos;
+      const t = REST_TICKS.find((d) => d <= left && pos % d === 0) || REST_TICKS.find((d) => d <= left);
+      const b = new M.Beat();
+      b.duration = TICKS_TO_DURATION[t];
+      out.push(b);
+      pos += t;
+    }
+    return out;
+  }
+
+  function fillNow(bar) {
+    relinkScore();
+    const f = opFillBar(bar);
+    if (f) f.do();
+  }
+
+  // new master bars (with a bar in every staff, rests in each voice) at the given index
+  function insertBars(index, sigs) {
+    const score = state.score;
+    sigs.forEach(([num, den], i) => {
+      const at = index + i;
+      const mb = new M.MasterBar();
+      mb.timeSignatureNumerator = num;
+      mb.timeSignatureDenominator = den;
+      score.masterBars.splice(at, 0, mb);
+      for (const st of allStaves()) {
+        const ref = st.bars[Math.min(at, st.bars.length) - 1] || st.bars[0];
+        const bar = new M.Bar();
+        if (ref) { bar.clef = ref.clef; bar.keySignature = ref.keySignature; bar.keySignatureType = ref.keySignatureType; }
+        const voices = Math.max(ref ? ref.voices.length : 1, 1);
+        for (let k = 0; k < voices; k++) {
+          const v = new M.Voice();
+          bar.addVoice(v);
+          for (let q = 0; q < num; q++) {
+            const b = new M.Beat();
+            b.duration = den;
+            if (k > 0) b.isEmpty = true;
+            v.addBeat(b);
+          }
+        }
+        st.bars.splice(at, 0, bar);
+      }
+    });
+    relinkScore();
+  }
+
+  function opPaste(mode) {
+    const clip = state.clip;
+    if (!clip || !state.sel) return null;
+    const cursor = state.sel.beat;
+    const staff = cursor.voice.bar.staff;
+    const vi = cursor.voice.index;
+    const strings = staff.tuning.length || 6;
+    const string = state.sel.string;
+
+    return structuralOp(() => {
+      const made = clip.groups.map((g) => g.beats.map((d) => ({ beat: makeBeat(d, strings), ticks: d.ticks })));
+      const first = made[0][0].beat;
+
+      if (mode === 'insert') {
+        // all beats go in before the selected beat, in its bar (a bar that gets too long turns red)
+        const v = cursor.voice;
+        v.beats.splice(v.beats.indexOf(cursor), 0, ...made.flat().map((m) => m.beat));
+        return { beat: first, string };
+      }
+
+      if (mode === 'bars') {
+        // one new bar per copied bar, after the selected beat's bar, completed with rests
+        const at = cursor.voice.bar.index + 1;
+        insertBars(at, clip.groups.map((g) => [g.num, g.den]));
+        made.forEach((group, i) => {
+          const bar = staff.bars[at + i];
+          bar.voices[vi].beats = group.map((m) => m.beat);
+          fillNow(bar);
+        });
+        return { beat: first, string };
+      }
+
+      // overwrite: from the selected beat on, the pasted beats replace what is there, bar by bar;
+      // a beat that does not fit the rest of a bar starts the next one (added at the end if needed)
+      const queue = made.flat();
+      let bar = cursor.voice.bar;
+      let pos = cursor.playbackStart;
+      while (queue.length) {
+        const cap = bar.masterBar.calculateDuration(false);
+        const placed = [];
+        let end = pos;
+        while (queue.length && (end + queue[0].ticks <= cap || (!placed.length && pos === 0))) {
+          const m = queue.shift();
+          placed.push(m.beat);
+          end += m.ticks;
+        }
+        const v = bar.voices[vi] || bar.voices[0];
+        const before = v.beats.filter((b) => b.playbackStart < pos);
+        if (queue.length) {
+          v.beats = [...before, ...placed];
+          fillNow(bar);
+          if (!bar.nextBar) insertBars(bar.index + 1, [[bar.masterBar.timeSignatureNumerator, bar.masterBar.timeSignatureDenominator]]);
+          bar = bar.nextBar;
+          pos = 0;
+        } else {
+          const after = v.beats.filter((b) => b.playbackStart >= end);
+          const covered = v.beats.filter((b) => b.playbackStart >= pos && b.playbackStart < end);
+          const coveredEnd = covered.reduce((x, b) => Math.max(x, b.playbackStart + b.playbackDuration), end);
+          const gapEnd = after.length ? after[0].playbackStart : Math.min(coveredEnd, cap);
+          v.beats = [...before, ...placed, ...restsBetween(end, gapEnd), ...after];
+          fillNow(bar);
+        }
+      }
+      return { beat: first, string };
+    });
+  }
+
+  function paste(mode) {
+    closePasteMenu();
+    if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
+    if (!state.sel || !isStringed(currentStaff())) return;
+    clearRange();
+    exec(opPaste(mode));
+  }
+
+  const pasteMenu = $('pasteMenu');
+  function openPasteMenu() {
+    if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
+    const b = $('btnPaste').getBoundingClientRect();
+    pasteMenu.hidden = false;
+    const m = pasteMenu.getBoundingClientRect();
+    pasteMenu.style.left = Math.max(4, Math.min(b.left, innerWidth - m.width - 4)) + 'px';
+    pasteMenu.style.top = (b.top - m.height - 6 > 4 ? b.top - m.height - 6 : b.bottom + 6) + 'px';
+    $('btnPaste').setAttribute('aria-expanded', 'true');
+    pasteMenu.querySelector('button').focus();
+  }
+  function closePasteMenu() {
+    if (pasteMenu.hidden) return;
+    pasteMenu.hidden = true;
+    $('btnPaste').setAttribute('aria-expanded', 'false');
+  }
+  pasteMenu.querySelectorAll('[data-paste]').forEach((b) => b.addEventListener('click', () => paste(b.dataset.paste)));
+  pasteMenu.addEventListener('keydown', (e) => {
+    const items = [...pasteMenu.querySelectorAll('button')];
+    const i = items.indexOf(document.activeElement);
+    const k = e.key.toLowerCase();
+    if (e.key === 'Escape') { closePasteMenu(); $('btnPaste').focus(); }
+    else if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
+    else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length].focus();
+    else if (k === 'i') paste('insert');
+    else if (k === 'b') paste('bars');
+    else if (k === 'o') paste('overwrite');
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!pasteMenu.hidden && !pasteMenu.contains(e.target) && e.target.closest('#btnPaste') === null) closePasteMenu();
+  });
+
   function command(cmd) {
     if (!state.score) return;
+    if (cmd === 'copy') return copyButton();
+    endCopyMode();
+    if (cmd === 'paste') return pasteMenu.hidden ? openPasteMenu() : closePasteMenu();
     if (cmd === 'undo') return undo();
     if (cmd === 'redo') return redo();
     if (cmd === 'addbar') return exec(opAddBar());
     if (!state.sel) return;
     const beat = state.sel.beat;
-    if (cmd === 'prev') { if (beat.previousBeat) selectBeat(beat.previousBeat, state.sel.string, true); }
-    else if (cmd === 'next') { if (beat.nextBeat) selectBeat(beat.nextBeat, state.sel.string, true); }
+    if (cmd === 'prev') { if (beat.previousBeat) { selectBeat(beat.previousBeat, state.sel.string, true); collapseRange(); } }
+    else if (cmd === 'next') { if (beat.nextBeat) { selectBeat(beat.nextBeat, state.sel.string, true); collapseRange(); } }
     else if (cmd === 'delnote') removeSelectedNote();
     else if (cmd === 'dur+') exec(opDuration(beat, true));
     else if (cmd === 'dur-') exec(opDuration(beat, false));
     else if (cmd === 'insert') exec(opInsertBeat(beat));
-    else if (cmd === 'delbeat') exec(opDeleteBeat(beat));
+    else if (cmd === 'delbeat') { clearRange(); exec(opDeleteBeat(beat)); }
   }
 
   document.querySelectorAll('[data-cmd]').forEach((b) => {
@@ -1207,6 +1572,16 @@
     if (ctrl && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); redo(); return; }
     if (!state.sel) return;
     const { beat, string } = state.sel;
+    if (ctrl && (e.key === 'c' || e.key === 'C') && !String(window.getSelection())) { e.preventDefault(); copySelection(); return; }
+    if (ctrl && (e.key === 'v' || e.key === 'V')) { e.preventDefault(); openPasteMenu(); return; }
+    if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const next = e.key === 'ArrowLeft' ? beat.previousBeat : beat.nextBeat;
+      if (!next) return;
+      setRange((state.range && state.range.from) || beat, next);
+      selectBeat(next, string, true);
+      return;
+    }
     const strings = beat.voice.bar.staff.tuning.length;
 
     if (/^[0-9]$/.test(e.key) && !ctrl && strings) {
@@ -1225,8 +1600,8 @@
     switch (e.key) {
       case 'ArrowUp': e.preventDefault(); if (string < strings) selectBeat(beat, string + 1); break;
       case 'ArrowDown': e.preventDefault(); if (string > 1) selectBeat(beat, string - 1); break;
-      case 'ArrowLeft': e.preventDefault(); if (beat.previousBeat) selectBeat(beat.previousBeat, string, true); break;
-      case 'ArrowRight': e.preventDefault(); if (beat.nextBeat) selectBeat(beat.nextBeat, string, true); break;
+      case 'ArrowLeft': e.preventDefault(); if (beat.previousBeat) { selectBeat(beat.previousBeat, string, true); collapseRange(); } break;
+      case 'ArrowRight': e.preventDefault(); if (beat.nextBeat) { selectBeat(beat.nextBeat, string, true); collapseRange(); } break;
       case 'Delete':
       case 'Backspace':
         e.preventDefault();
@@ -1239,7 +1614,7 @@
         e.preventDefault();
         if (api.isReadyForPlayback) api.playBeat(beat);
         break;
-      case 'Escape': setEditing(false); break;
+      case 'Escape': if (state.copyFrom) { endCopyMode(); setStatus(''); } else setEditing(false); break;
     }
   });
 

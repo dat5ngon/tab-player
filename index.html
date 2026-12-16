@@ -126,6 +126,8 @@
         <button class="btn small" data-cmd="insert" title="Insert a rest after this beat (Insert)" aria-label="Insert beat"><span class="lbl">Insert beat</span><span class="sym" aria-hidden="true">+&#9833;</span></button>
         <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)" aria-label="Delete beat"><span class="lbl">Delete beat</span><span class="sym" aria-hidden="true">&minus;&#9833;</span></button>
         <button class="btn small" data-cmd="addbar" title="Add a bar at the end" aria-label="Add bar"><span class="lbl">Add bar</span><span class="sym" aria-hidden="true">+&#8214;</span></button>
+        <button class="btn small toggle-btn" data-cmd="copy" title="Copy the selected beats (Ctrl+C). Select several by dragging across the tab or Shift+click, or tap Copy, then the last beat." aria-label="Copy" aria-pressed="false"><span class="lbl">Copy</span><span class="sym" aria-hidden="true">&#10064;</span></button>
+        <button class="btn small" data-cmd="paste" id="btnPaste" title="Paste at the selected beat (Ctrl+V)" aria-label="Paste" aria-haspopup="menu" aria-expanded="false" aria-controls="pasteMenu" disabled><span class="lbl">Paste</span><span class="sym" aria-hidden="true">&#128203;</span></button>
         <button class="btn small" data-cmd="undo" id="btnUndo" title="Undo (Ctrl+Z)" disabled aria-label="Undo"><span class="lbl">Undo</span><span class="sym" aria-hidden="true">&#8634;</span></button>
         <button class="btn small" data-cmd="redo" id="btnRedo" title="Redo (Ctrl+Y)" disabled aria-label="Redo"><span class="lbl">Redo</span><span class="sym" aria-hidden="true">&#8635;</span></button>
       </div>
@@ -161,6 +163,12 @@
       <button class="pill toggle-btn" id="lockRot" aria-pressed="false" title="Keep the screen in its current orientation (installed app on Android only)">Lock rotation</button>
     </div>
   </footer>
+
+  <div class="menu paste-menu" id="pasteMenu" role="menu" aria-label="Paste" hidden>
+    <button role="menuitem" data-paste="insert"><b>Insert here</b><span>Before the selected beat, in its bar (I)</span></button>
+    <button role="menuitem" data-paste="bars"><b>As new bars</b><span>One new bar per copied bar, after this bar (B)</span></button>
+    <button role="menuitem" data-paste="overwrite"><b>Overwrite</b><span>Replace the beats from the selected one on (O)</span></button>
+  </div>
 
   <div class="drop" id="drop" hidden>Drop to open</div>
 
@@ -200,6 +208,8 @@
           <dt>Insert</dt><dd>Insert a rest after the beat</dd>
           <dt>Ctrl+Delete</dt><dd>Delete the beat</dd>
           <dt>Enter</dt><dd>Play the beat</dd>
+          <dt>Shift+Left / Right</dt><dd>Select several beats (or drag, or Shift+click)</dd>
+          <dt>Ctrl+C / Ctrl+V</dt><dd>Copy / paste (insert, new bars or overwrite)</dd>
           <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Stop editing</dd>
         </dl>

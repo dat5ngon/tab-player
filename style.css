@@ -200,6 +200,10 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 }
 body.rail .toolbar .edit-actions { gap: 4px; }
 body.rail .toolbar .edit-actions .btn { flex: 1 1 0; min-width: 24px; padding: 4px 1px; }
+@media (max-width: 340px) {
+  body.rail .toolbar .edit-actions { gap: 3px; }
+  body.rail .toolbar .edit-actions .btn { min-width: 22px; font-size: 14px; }
+}
 
 /* fretboard */
 .fretpanel { background: var(--panel); border-top: 1px solid var(--line); }
@@ -532,6 +536,10 @@ body.rail .edit-row { flex-direction: column; align-items: stretch; }
 }
 .menu button:hover, .menu button:focus-visible { background: var(--panel-2); }
 .no-score .menu .score-only { display: none; }
+/* paste options, placed next to the Paste button by openPasteMenu */
+.paste-menu { position: fixed; right: auto; top: 0; left: 0; max-width: calc(100vw - 8px); z-index: 60; }
+.paste-menu button { display: grid; gap: 2px; padding: 8px 12px; }
+.paste-menu button span { font-size: 12px; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* fret buttons only while the fretboard is hidden */
