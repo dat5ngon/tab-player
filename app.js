@@ -631,11 +631,53 @@
   // An op is { do(), undo(), select? } and changes the model in place.
   function exec(op) {
     if (!op) return;
+    const target = (op.selectAfter && op.selectAfter.beat) || (state.sel && state.sel.beat);
     op.do();
+    // a bar left short by the edit is completed with rests, as one undo step with the edit
+    const fill = target ? opFillBar(target.voice.bar) : null;
+    if (fill) {
+      fill.do();
+      const edit = op;
+      op = {
+        do() { edit.do(); fill.do(); },
+        undo() { fill.undo(); edit.undo(); },
+        selectAfter: edit.selectAfter,
+        selectUndo: edit.selectUndo,
+      };
+    }
     state.undo.push(op);
     if (state.undo.length > 200) state.undo.shift();
     state.redo = [];
     afterEdit(op.selectAfter);
+  }
+
+  const REST_TICKS = [3840, 1920, 960, 480, 240, 120, 60]; // whole to 1/64
+  const TICKS_TO_DURATION = { 3840: 1, 1920: 2, 960: 4, 480: 8, 240: 16, 120: 32, 60: 64 };
+
+  // Rests that complete a short bar (first voice), appended at its end. Each rest is the largest that
+  // fits and starts on a multiple of its own length, so 2¾ in 4/4 gets a 1/16 rest, then a 1/4 rest.
+  // Pickup bars (anacrusis) are left as they are.
+  function opFillBar(bar) {
+    if (!bar || bar.masterBar.isAnacrusis) return null;
+    const voice = bar.voices[0];
+    if (!voice || !voice.beats.length) return null;
+    state.score.finish(api.settings); // playback durations of the changed beats
+    const expected = bar.masterBar.calculateDuration(false);
+    let pos = voice.beats.reduce((sum, b) => sum + b.playbackDuration, 0);
+    if (expected - pos < REST_TICKS[REST_TICKS.length - 1]) return null;
+    const rests = [];
+    while (expected - pos >= 60) {
+      const left = expected - pos;
+      const t = REST_TICKS.find((d) => d <= left && pos % d === 0) || REST_TICKS.find((d) => d <= left);
+      const b = new M.Beat();
+      b.duration = TICKS_TO_DURATION[t];
+      rests.push(b);
+      pos += t;
+    }
+    return {
+      do() { voice.beats.push(...rests); relinkVoice(voice); },
+      undo() { voice.beats.splice(voice.beats.length - rests.length, rests.length); relinkVoice(voice); },
+    };
   }
 
   function undo() {

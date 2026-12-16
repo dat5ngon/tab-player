@@ -19,6 +19,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
   - `Up`/`Down` change string, `Left`/`Right` move between beats
   - `+`/`-` shorter/longer note, `Insert` adds a rest after the beat, `Ctrl+Delete` deletes the beat, Add bar appends a bar
   - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo; `?` (or Shortcuts) lists every shortcut
+  - a bar left short by an edit (a shorter note, a deleted beat) is filled up with rests at its end; one Undo removes both. Pickup bars are left alone
   - a small pill next to the bar being edited shows its length in beats, e.g. `3½ / 4` (green full, amber short, red too long); the edit bar says how much is missing or extra
 - **New**: start a blank 8-bar tab in standard tuning.
 - **Library**: files you open and versions you save stay in this browser (IndexedDB).
