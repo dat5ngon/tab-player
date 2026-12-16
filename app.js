@@ -1102,7 +1102,7 @@
   function pitchPlan(part, staff) {
     const src = part.tuning, tgt = openPitches(staff);
     if (src.length === tgt.length && src.every((p, i) => p === tgt[i])) return null;
-    const pitches = part.beats.flatMap((d) => d.notes.map((n) => src[n.string - 1] + n.fret));
+    const pitches = part.voices.flatMap((v) => v.beats).flatMap((d) => d.notes.map((n) => src[n.string - 1] + n.fret));
     let best = { shift: 0, cost: Infinity };
     for (const shift of [0, -12, 12, -24, 24]) {
       let cost = 0;
@@ -1229,15 +1229,25 @@
     const first = shown[0], last = shown[shown.length - 1];
     const t0 = absStart(first), t1 = absStart(last) + last.playbackDuration;
     const a = first.voice.bar.index, z = last.voice.bar.index;
+    const selVoice = first.voice.index;
+    // every voice of each track: the first voice always, the selected one, and others with notes or rests
     const parts = copyTrackIndexes(all).map((ti) => {
-      if (ti === state.trackIndex) return { trackIndex: ti, staff: first.voice.bar.staff, beats: shown };
-      const staff = state.score.tracks[ti].staves[0];
-      const beats = [];
-      for (let i = a; i <= z; i++) {
-        const v = staff.bars[i] && staff.bars[i].voices[0];
-        if (v) for (const b of v.beats) { const at = absStart(b); if (at >= t0 && at < t1) beats.push(b); }
+      const isShown = ti === state.trackIndex;
+      const staff = isShown ? first.voice.bar.staff : state.score.tracks[ti].staves[0];
+      const count = Math.max(1, ...staff.bars.slice(a, z + 1).map((b) => b.voices.length));
+      const voices = [];
+      for (let k = 0; k < count; k++) {
+        let beats = [];
+        if (isShown && k === selVoice) beats = shown;
+        else {
+          for (let i = a; i <= z; i++) {
+            const v = staff.bars[i] && staff.bars[i].voices[k];
+            if (v) for (const b of v.beats) { const at = absStart(b); if (at >= t0 && at < t1) beats.push(b); }
+          }
+        }
+        if (k === 0 || (isShown && k === selVoice) || beats.some((b) => !b.isEmpty)) voices.push({ index: k, beats });
       }
-      return { trackIndex: ti, staff, beats };
+      return { trackIndex: ti, staff, voices };
     });
     return { t0, a, z, shown, parts };
   }
@@ -1248,7 +1258,8 @@
   function rangeSummary(r) {
     const bars = r.z > r.a ? ` from ${r.z - r.a + 1} bars` : '';
     const tracks = r.parts.length > 1 ? ` in ${r.parts.length} tracks (${r.parts.map((p) => trackName(p.staff.track)).join(', ')})` : '';
-    return `${plural(r.shown.length, 'beat')}${bars}${tracks}`;
+    const voices = Math.max(...r.parts.map((p) => p.voices.length));
+    return `${plural(r.shown.length, 'beat')}${bars}${tracks}${voices > 1 ? `, ${voices} voices` : ''}`;
   }
 
   // Cut: copy, then take the beats out of their bars; bars left short are completed with rests
@@ -1256,7 +1267,7 @@
     if (!state.sel || !isStringed(currentStaff())) return;
     const r = copySelection(all, true);
     if (!r) return;
-    exec(opCutBeats(r.parts.flatMap((p) => p.beats), r.shown));
+    exec(opCutBeats(r.parts.flatMap((p) => p.voices.flatMap((v) => v.beats)), r.shown));
     setStatus(`Cut ${rangeSummary(r)}. Select where it goes, then Paste.`);
   }
 
@@ -1269,7 +1280,8 @@
     return structuralOp(() => {
       for (const v of voices) {
         v.beats = v.beats.filter((b) => !gone.has(b));
-        if (!v.beats.length) v.beats = restsBetween(0, v.bar.masterBar.calculateDuration(false));
+        // a voice left without beats gets rests (an empty voice 2+ gets invisible ones)
+        if (!v.beats.length) v.beats = restsBetween(0, v.bar.masterBar.calculateDuration(false), v.index > 0);
         fillNow(v.bar);
       }
       const beat = next && next.voice.beats.includes(next) ? next : shown[0].voice.beats[0] || voices[0].beats[0];
@@ -1295,7 +1307,10 @@
         trackName: trackName(p.staff.track),
         tuning: openPitches(p.staff),
         stringed: isStringed(p.staff),
-        beats: p.beats.map((b) => ({ ...beatData(b), rel: absStart(b) - r.t0, k: b.voice.bar.index - r.a })),
+        voices: p.voices.map((v) => ({
+          index: v.index,
+          beats: v.beats.map((b) => ({ ...beatData(b), rel: absStart(b) - r.t0, k: b.voice.bar.index - r.a })),
+        })),
       })),
     };
     $('btnPaste').disabled = false;
@@ -1310,14 +1325,20 @@
   }
 
   function snapshot() {
-    const voices = [];
-    for (const st of allStaves()) for (const bar of st.bars) for (const v of bar.voices) voices.push([v, v.beats.slice()]);
-    return { mbs: state.score.masterBars.slice(), staves: allStaves().map((st) => [st, st.bars.slice()]), voices };
+    const bars = [], voices = [];
+    for (const st of allStaves()) {
+      for (const bar of st.bars) {
+        bars.push([bar, bar.voices.slice()]);
+        for (const v of bar.voices) voices.push([v, v.beats.slice()]);
+      }
+    }
+    return { mbs: state.score.masterBars.slice(), staves: allStaves().map((st) => [st, st.bars.slice()]), bars, voices };
   }
 
   function restore(snap) {
     state.score.masterBars = snap.mbs.slice();
     for (const [st, bars] of snap.staves) st.bars = bars.slice();
+    for (const [bar, voices] of snap.bars) bar.voices = voices.slice();
     for (const [v, beats] of snap.voices) v.beats = beats.slice();
     relinkScore();
   }
@@ -1356,7 +1377,7 @@
   }
 
   // rests that fill [from, to) ticks, each the largest that fits and starts on a multiple of its length
-  function restsBetween(from, to) {
+  function restsBetween(from, to, empty) {
     const out = [];
     let pos = from;
     while (to - pos >= 60) {
@@ -1364,6 +1385,7 @@
       const t = REST_TICKS.find((d) => d <= left && pos % d === 0) || REST_TICKS.find((d) => d <= left);
       const b = new M.Beat();
       b.duration = TICKS_TO_DURATION[t];
+      if (empty) b.isEmpty = true; // a gap in voice 2+: nothing drawn
       out.push(b);
       pos += t;
     }
@@ -1409,11 +1431,11 @@
   const restTicks = (b) => 3840 / b.duration;
 
   // pasted beats with rests in the gaps, so every track keeps its timing from the start of the range
-  function withGaps(made, from) {
+  function withGaps(made, from, empty) {
     const out = [];
     let pos = from;
     for (const m of made) {
-      if (m.rel > pos) for (const r of restsBetween(pos, m.rel)) out.push({ beat: r, ticks: restTicks(r) });
+      if (m.rel > pos) for (const r of restsBetween(pos, m.rel, empty)) out.push({ beat: r, ticks: restTicks(r) });
       out.push(m);
       pos = Math.max(pos, m.rel + m.ticks);
     }
@@ -1443,24 +1465,42 @@
 
     return structuralOp(() => {
       let first = null;
-      const jobs = targets.map(({ part, staff }) => {
-        const shown = staff === cursor.voice.bar.staff;
+      // one job per voice of each pasted track; voice k goes into voice k
+      const jobs = targets.flatMap(({ part, staff }) => {
         const plan = pitchPlan(part, staff);
         if (plan) state.pasteReport.plans.push(plan);
         const strings = staff.tuning.length || 6;
-        const made = part.beats.map((d) => ({ beat: makeBeat(d, strings, plan), ticks: d.ticks, rel: d.rel, k: d.k }));
-        if ((shown || !first) && made.length) first = made[0].beat;
-        return { staff, shown, made, vi: shown ? cursor.voice.index : 0 };
+        return part.voices.map((pv) => {
+          const atCursor = staff === cursor.voice.bar.staff && pv.index === cursor.voice.index;
+          const made = pv.beats.map((d) => ({ beat: makeBeat(d, strings, plan), ticks: d.ticks, rel: d.rel, k: d.k }));
+          if ((atCursor || !first) && made.length) first = made[0].beat;
+          return { staff, atCursor, made, vi: pv.index };
+        });
       });
-      const voiceOf = (job, bar) => bar.voices[job.vi] || bar.voices[0];
+      // the job's voice in a bar; a missing voice is added, with invisible rests, to every bar of the
+      // staff, because alphaTab links each voice to the same voice of the next bar
+      const voiceOf = (job, bar) => {
+        if (!bar.voices[job.vi]) {
+          for (const b of job.staff.bars) {
+            while (b.voices.length <= job.vi) {
+              const v = new M.Voice();
+              b.addVoice(v);
+              v.beats = restsBetween(0, b.masterBar.calculateDuration(false), true);
+            }
+          }
+          relinkScore();
+          state.score.finish(api.settings);
+        }
+        return bar.voices[job.vi];
+      };
 
       if (mode === 'insert') {
         // before the selected beat (other tracks: before their first beat at that time), in its bar
         for (const job of jobs) {
           const v = voiceOf(job, job.staff.bars[barIndex]);
-          let at = job.shown ? v.beats.indexOf(cursor) : v.beats.findIndex((b) => b.playbackStart >= cursor.playbackStart);
+          let at = job.atCursor ? v.beats.indexOf(cursor) : v.beats.findIndex((b) => b.playbackStart >= cursor.playbackStart);
           if (at < 0) at = v.beats.length;
-          v.beats.splice(at, 0, ...withGaps(job.made, 0).map((m) => m.beat));
+          v.beats.splice(at, 0, ...withGaps(job.made, 0, job.vi > 0).map((m) => m.beat));
         }
         return first && { beat: first, string };
       }
@@ -1474,7 +1514,7 @@
             const inBar = job.made.filter((m) => m.k === k).map((m) => ({ ...m, rel: m.rel - cb.rel }));
             if (!inBar.length) return;
             const bar = job.staff.bars[at + k];
-            voiceOf(job, bar).beats = withGaps(inBar, 0).map((m) => m.beat);
+            voiceOf(job, bar).beats = withGaps(inBar, 0, job.vi > 0).map((m) => m.beat);
             fillNow(bar);
           });
         }
@@ -1484,7 +1524,7 @@
       // overwrite: from the selected beat's time on, the pasted beats replace what is there, bar by
       // bar; a beat that does not fit the rest of a bar starts the next one (added at the end if needed)
       for (const job of jobs) {
-        const queue = withGaps(job.made, 0);
+        const queue = withGaps(job.made, 0, job.vi > 0);
         let bar = job.staff.bars[barIndex];
         let pos = cursor.playbackStart;
         while (queue.length) {
@@ -1509,7 +1549,7 @@
             const covered = v.beats.filter((b) => b.playbackStart >= pos && b.playbackStart < end);
             const coveredEnd = covered.reduce((x, b) => Math.max(x, b.playbackStart + b.playbackDuration), end);
             const gapEnd = after.length ? after[0].playbackStart : Math.min(coveredEnd, cap);
-            v.beats = [...before, ...placed, ...restsBetween(end, gapEnd), ...after];
+            v.beats = [...before, ...placed, ...restsBetween(end, gapEnd, job.vi > 0), ...after];
             fillNow(bar);
           }
         }
@@ -1527,7 +1567,7 @@
     exec(opPaste(mode));
     const rep = state.pasteReport;
     if (!rep.targets.length) { setStatus('The copied tracks have no matching track here.'); return; }
-    const count = rep.targets.reduce((n, t) => n + t.part.beats.length, 0);
+    const count = rep.targets.reduce((n, t) => n + t.part.voices[0].beats.length, 0);
     const names = rep.targets.map((t) => trackName(t.staff.track));
     const one = rep.targets.length === 1 && clip.parts.length === 1;
     const msg = [one
