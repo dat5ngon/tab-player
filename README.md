@@ -15,7 +15,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
   - click the fretboard to put a note on that string and fret; click the same note again (or right-click) to remove it
   - type a fret number (`0`-`24`), `Delete` removes the note; on phones and touch screens with the fretboard turned off, a 0-24 fret pad replaces typing
   - the edit bar has buttons for every action (previous/next beat, Remove note, Longer/Shorter, insert/delete beat, add bar, undo/redo)
-  - the fretboard works from the keyboard too: Tab to it, arrows move, Enter places, Delete removes
+  - the arrow keys always move the selection (beats and strings), also after clicking the fretboard
   - `Up`/`Down` change string, `Left`/`Right` move between beats
   - `+`/`-` shorter/longer note, `Insert` adds a rest after the beat, `Ctrl+Delete` deletes the beat, Add bar appends a bar
   - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo; `?` (or Shortcuts) lists every shortcut

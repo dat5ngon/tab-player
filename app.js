@@ -549,6 +549,8 @@
     if (state.score) api.render();
   };
   $('trackSelect').onchange = (e) => selectTrack(parseInt(e.target.value, 10));
+  // after choosing in a dropdown, give the keyboard back to editing (arrows would keep changing it)
+  for (const id of ['trackSelect', 'viewSelect', 'zoomSelect']) $(id).addEventListener('change', (e) => e.target.blur());
 
   // ---------- fretboard ----------
 

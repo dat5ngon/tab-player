@@ -34,7 +34,6 @@
       this.fretW = 52;
       this.openW = 60;
       this.gap = 26; // distance between strings
-      this.focus = { string: 1, fret: 0 }; // keyboard position
       this.build();
       // always span the full width of the panel; rebuild when the width changes
       if (window.ResizeObserver) {
@@ -81,7 +80,6 @@
     setEditable(on) {
       this.editable = !!on;
       this.host.classList.toggle('fb-editable', this.editable);
-      if (this.svg) this.svg.setAttribute('tabindex', this.editable ? '0' : '-1');
     }
 
     // marks: [{ string, fret, kind: 'play' | 'sel' | 'beat', dead }]
@@ -126,8 +124,7 @@
       const z = this.sizes();
       const svg = el('svg', {
         viewBox: `0 0 ${g.width} ${g.height}`, width: g.width, height: g.height, class: 'fb-svg',
-        role: 'application', 'aria-roledescription': 'fretboard', 'aria-label': 'Fretboard',
-        tabindex: this.editable ? '0' : '-1',
+        role: 'img', 'aria-label': 'Fretboard',
       }, this.host);
       this.svg = svg;
       const boardTop = g.top - 8, boardBottom = g.top + (g.n - 1) * g.gap + 8;
@@ -169,8 +166,6 @@
       }
 
       this.markLayer = el('g', {}, svg);
-      this.focusRing = el('circle', { r: z.markR + 2, class: 'fb-focus' }, svg);
-      this.focusRing.style.display = 'none';
       this.hover = el('g', { class: 'fb-hover' }, svg);
       el('circle', { r: z.markR - 1 }, this.hover);
       this.hoverText = el('text', { y: z.font * 0.36, 'font-size': z.font }, this.hover);
@@ -178,12 +173,11 @@
 
       svg.addEventListener('pointermove', (e) => this.onMove(e));
       svg.addEventListener('pointerleave', () => { this.hover.style.display = 'none'; });
-      // a mouse click or tap must not keep focus here, so the arrow keys go on moving the
-      // selection between beats and strings; arrow keys move on the board only after Tab
+      // The board never takes keyboard focus (no tabindex): in edit mode the arrow keys always move the
+      // selection between beats and strings, digits set the fret and Delete removes (app.js).
       svg.addEventListener('mousedown', (e) => e.preventDefault());
       svg.addEventListener('click', (e) => {
         this.hover.style.display = 'none';
-        if (document.activeElement === svg && !svg.matches(':focus-visible')) svg.blur();
         const pos = this.posFromEvent(e);
         if (pos && this.onPick) this.onPick(pos.string, pos.fret, e, false);
       });
@@ -191,14 +185,6 @@
         const pos = this.posFromEvent(e);
         if (pos && this.onPick && this.editable) { e.preventDefault(); this.onPick(pos.string, pos.fret, e, true); }
       });
-      svg.addEventListener('keydown', (e) => this.onKey(e));
-      svg.addEventListener('focus', () => {
-        // the keyboard position ring is for keyboard users only, not after a tap or click
-        if (!svg.matches(':focus-visible')) return;
-        if (this.cursorString) this.focus.string = this.cursorString;
-        this.moveFocus(0, 0);
-      });
-      svg.addEventListener('blur', () => { this.focusRing.style.display = 'none'; });
       this.drawMarks();
     }
 
@@ -230,36 +216,6 @@
       this.hover.setAttribute('transform', `translate(${this.fretX(pos.fret)},${this.stringY(pos.string)})`);
       this.hoverText.textContent = pos.fret;
       this.host.title = this.describe(pos.string, pos.fret);
-    }
-
-    // keyboard: arrows move, Enter/Space places a note, Delete removes the note on that string
-    onKey(e) {
-      if (!this.editable) return;
-      // first key press: start from the selected string if the ring is not showing yet
-      if (this.focusRing.style.display === 'none' && this.cursorString) this.focus.string = this.cursorString;
-      const k = e.key;
-      if (k === 'ArrowLeft') this.moveFocus(0, -1);
-      else if (k === 'ArrowRight') this.moveFocus(0, 1);
-      else if (k === 'ArrowUp') this.moveFocus(1, 0);
-      else if (k === 'ArrowDown') this.moveFocus(-1, 0);
-      else if (k === 'Home') this.moveFocus(0, -this.frets);
-      else if (k === 'End') this.moveFocus(0, this.frets);
-      else if (k === 'Enter' || k === ' ') { if (this.onPick) this.onPick(this.focus.string, this.focus.fret, e, false); }
-      else if (k === 'Delete' || k === 'Backspace') { if (this.onPick) this.onPick(this.focus.string, this.focus.fret, e, true); }
-      else return;
-      e.preventDefault();
-      e.stopPropagation();
-    }
-
-    moveFocus(ds, df) {
-      const f = this.focus;
-      f.string = Math.min(Math.max(f.string + ds, 1), this.strings);
-      f.fret = Math.min(Math.max(f.fret + df, 0), this.frets);
-      this.focusRing.style.display = '';
-      this.focusRing.setAttribute('cx', this.fretX(f.fret));
-      this.focusRing.setAttribute('cy', this.stringY(f.string));
-      this.svg.setAttribute('aria-label', 'Fretboard. ' + this.describe(f.string, f.fret) + '. Enter places a note, Delete removes it.');
-      this.scrollToX(this.fretX(f.fret), this.fretX(f.fret));
     }
 
     // on narrow screens keep the notes being shown inside the visible part of the board
