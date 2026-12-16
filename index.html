@@ -87,6 +87,7 @@
         <h2>Mixer</h2>
         <button class="icon-btn" id="btnCloseMixer" aria-label="Close mixer">&times;</button>
       </div>
+      <p class="hint mix-hint">M mute, S solo, C: Copy and Cut take this track too.</p>
       <ul class="mix-list" id="mixList"></ul>
     </aside>
 
@@ -210,7 +211,8 @@
           <dt>Ctrl+Delete</dt><dd>Delete the beat</dd>
           <dt>Enter</dt><dd>Play the beat</dd>
           <dt>Shift+Left / Right</dt><dd>Select several beats (or drag, or Shift+click)</dd>
-          <dt>Ctrl+C / Ctrl+X</dt><dd>Copy / cut the selected beats</dd>
+          <dt>Ctrl+C / Ctrl+X</dt><dd>Copy / cut the selected beats (plus the tracks marked C in the mixer)</dd>
+          <dt>Ctrl+Shift+C / X</dt><dd>Copy / cut in all tracks</dd>
           <dt>Ctrl+V</dt><dd>Paste (insert, new bars or overwrite)</dd>
           <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Stop editing</dd>

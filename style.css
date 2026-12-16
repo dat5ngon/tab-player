@@ -175,9 +175,14 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .lib-open:hover .lib-name { color: var(--accent); }
 .lib-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-meta { font-size: 12px; color: var(--muted); }
-.mix-list li { display: grid; grid-template-columns: 1fr auto auto 80px; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.mix-list li { display: grid; grid-template-columns: 1fr auto auto auto 80px; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .mix-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .mix-list input[type="range"] { width: 80px; accent-color: var(--accent); }
+@media (max-width: 700px) {
+  .mix-list li { grid-template-columns: minmax(0, 1fr) auto auto auto 52px; gap: 4px; }
+  .mix-list input[type="range"] { width: 52px; }
+  .mix-list .btn.small { padding: 4px 7px; }
+}
 
 /* edit bar */
 .editbar {

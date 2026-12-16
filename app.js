@@ -21,6 +21,8 @@
     range: null,      // { from, to } beats for Copy (drag, Shift+click, Shift+arrows)
     copyFrom: null,   // first beat while the Copy or Cut button waits for a tap on the last one
     copyCut: false,   // that wait is for Cut
+    copyTracks: new Set(), // other tracks Copy and Cut also take (C in the mixer)
+    pasteReport: null,
     clip: null,       // copied beats as plain data, kept across files: { groups: [{ num, den, beats }] }
     undo: [],
     redo: [],
@@ -327,6 +329,7 @@
     state.sel = null;
     clearRange();
     state.copyFrom = null;
+    state.copyTracks = new Set();
     state.activeBeats = [];
     $('empty').hidden = true;
     document.body.classList.remove('no-score');
@@ -421,7 +424,18 @@
       vol.value = '1';
       vol.title = 'Volume';
       vol.oninput = () => api.changeTrackVolume([t], parseFloat(vol.value));
-      li.append(name, mute, solo, vol);
+      const copy = document.createElement('button');
+      copy.className = 'btn small toggle-btn';
+      copy.textContent = 'C';
+      copy.title = 'Copy and Cut take this track too (the shown track always)';
+      copy.setAttribute('aria-label', 'Copy and cut ' + (t.name || 'track ' + (t.index + 1)) + ' too');
+      copy.setAttribute('aria-pressed', String(state.copyTracks.has(t.index)));
+      copy.onclick = () => {
+        const on = !state.copyTracks.has(t.index);
+        if (on) state.copyTracks.add(t.index); else state.copyTracks.delete(t.index);
+        copy.setAttribute('aria-pressed', String(on));
+      };
+      li.append(name, mute, solo, copy, vol);
       list.appendChild(li);
     });
   }
@@ -1085,10 +1099,10 @@
   // notes keep their pitch: one octave shift for the whole paste (the one that drops fewest notes, then
   // gives the lowest frets), then each note goes on the free string whose fret is closest to the
   // copied fret. Returns null when the tunings match: strings and frets are kept as they are.
-  function pitchPlan(clip, staff) {
-    const src = clip.tuning, tgt = openPitches(staff);
+  function pitchPlan(part, staff) {
+    const src = part.tuning, tgt = openPitches(staff);
     if (src.length === tgt.length && src.every((p, i) => p === tgt[i])) return null;
-    const pitches = clip.groups.flatMap((g) => g.beats.flatMap((d) => d.notes.map((n) => src[n.string - 1] + n.fret)));
+    const pitches = part.beats.flatMap((d) => d.notes.map((n) => src[n.string - 1] + n.fret));
     let best = { shift: 0, cost: Infinity };
     for (const shift of [0, -12, 12, -24, 24]) {
       let cost = 0;
@@ -1199,21 +1213,57 @@
     setStatus(cut ? 'Tap the last beat to cut, or Cut again for this beat only.' : 'Tap the last beat to copy, or Copy again for this beat only.');
   }
 
-  // Cut: copy, then take the beats out of their bars; bars left short are completed with rests
-  function cutSelection() {
-    if (!state.sel || !isStringed(currentStaff())) return;
-    const beats = rangeBeats();
-    if (!beats.length) return;
-    copySelection();
-    exec(opCutBeats(beats));
-    const bars = new Set(beats.map((b) => b.voice.bar)).size;
-    setStatus(`Cut ${beats.length} beat${beats.length === 1 ? '' : 's'}${bars > 1 ? ` from ${bars} bars` : ''}. Select where it goes, then Paste.`);
+  // Copy and Cut take the shown track plus the tracks checked with C in the mixer (all tracks with
+  // Ctrl+Shift). In the other tracks they take the first-voice beats that start inside the time span
+  // of the shown track's range.
+  function copyTrackIndexes(all) {
+    const idx = all ? state.score.tracks.map((t) => t.index) : [state.trackIndex, ...state.copyTracks];
+    return [...new Set(idx)].filter((i) => state.score.tracks[i]).sort((a, b) => a - b);
   }
 
-  function opCutBeats(beats) {
+  const absStart = (b) => b.voice.bar.masterBar.start + b.playbackStart;
+
+  function collectRange(all) {
+    const shown = rangeBeats();
+    if (!shown.length) return null;
+    const first = shown[0], last = shown[shown.length - 1];
+    const t0 = absStart(first), t1 = absStart(last) + last.playbackDuration;
+    const a = first.voice.bar.index, z = last.voice.bar.index;
+    const parts = copyTrackIndexes(all).map((ti) => {
+      if (ti === state.trackIndex) return { trackIndex: ti, staff: first.voice.bar.staff, beats: shown };
+      const staff = state.score.tracks[ti].staves[0];
+      const beats = [];
+      for (let i = a; i <= z; i++) {
+        const v = staff.bars[i] && staff.bars[i].voices[0];
+        if (v) for (const b of v.beats) { const at = absStart(b); if (at >= t0 && at < t1) beats.push(b); }
+      }
+      return { trackIndex: ti, staff, beats };
+    });
+    return { t0, a, z, shown, parts };
+  }
+
+  const trackName = (t) => t.name || 'Track ' + (t.index + 1);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+  function rangeSummary(r) {
+    const bars = r.z > r.a ? ` from ${r.z - r.a + 1} bars` : '';
+    const tracks = r.parts.length > 1 ? ` in ${r.parts.length} tracks (${r.parts.map((p) => trackName(p.staff.track)).join(', ')})` : '';
+    return `${plural(r.shown.length, 'beat')}${bars}${tracks}`;
+  }
+
+  // Cut: copy, then take the beats out of their bars; bars left short are completed with rests
+  function cutSelection(all) {
+    if (!state.sel || !isStringed(currentStaff())) return;
+    const r = copySelection(all, true);
+    if (!r) return;
+    exec(opCutBeats(r.parts.flatMap((p) => p.beats), r.shown));
+    setStatus(`Cut ${rangeSummary(r)}. Select where it goes, then Paste.`);
+  }
+
+  function opCutBeats(beats, shown) {
     const gone = new Set(beats);
     const string = state.sel.string;
-    let next = beats[beats.length - 1].nextBeat;
+    let next = shown[shown.length - 1].nextBeat;
     while (next && gone.has(next)) next = next.nextBeat;
     const voices = [...new Set(beats.map((b) => b.voice))];
     return structuralOp(() => {
@@ -1222,34 +1272,35 @@
         if (!v.beats.length) v.beats = restsBetween(0, v.bar.masterBar.calculateDuration(false));
         fillNow(v.bar);
       }
-      const beat = next && next.voice.beats.includes(next) ? next : voices[0].beats[0];
+      const beat = next && next.voice.beats.includes(next) ? next : shown[0].voice.beats[0] || voices[0].beats[0];
       return { beat, string };
     });
   }
 
-  function copySelection() {
-    const beats = rangeBeats();
-    if (!beats.length) return;
-    const groups = [];
-    for (const b of beats) {
-      const bar = b.voice.bar;
-      let g = groups[groups.length - 1];
-      if (!g || g.barIndex !== bar.index) {
-        g = { barIndex: bar.index, num: bar.masterBar.timeSignatureNumerator, den: bar.masterBar.timeSignatureDenominator, beats: [] };
-        groups.push(g);
-      }
-      g.beats.push(beatData(b));
+  // The clipboard: per track the beats as plain data with their time from the start of the range
+  // (rel) and their bar within it (k), plus the time signature of every bar of the range.
+  function copySelection(all, quiet) {
+    const r = collectRange(all);
+    if (!r) return null;
+    const bars = [];
+    for (let i = r.a; i <= r.z; i++) {
+      const mb = state.score.masterBars[i];
+      bars.push({ num: mb.timeSignatureNumerator, den: mb.timeSignatureDenominator, rel: Math.max(0, mb.start - r.t0) });
     }
-    const staff = beats[0].voice.bar.staff;
     state.clip = {
-      groups: groups.map(({ num, den, beats: bs }) => ({ num, den, beats: bs })),
-      tuning: openPitches(staff),
-      trackIndex: staff.track.index,
-      trackName: staff.track.name || 'Track ' + (staff.track.index + 1),
+      bars,
+      anchor: state.trackIndex,
+      parts: r.parts.map((p) => ({
+        trackIndex: p.trackIndex,
+        trackName: trackName(p.staff.track),
+        tuning: openPitches(p.staff),
+        stringed: isStringed(p.staff),
+        beats: p.beats.map((b) => ({ ...beatData(b), rel: absStart(b) - r.t0, k: b.voice.bar.index - r.a })),
+      })),
     };
     $('btnPaste').disabled = false;
-    const bars = groups.length > 1 ? ` from ${groups.length} bars` : '';
-    setStatus(`Copied ${beats.length} beat${beats.length === 1 ? '' : 's'}${bars}. Select where it goes, then Paste.`);
+    if (!quiet) setStatus(`Copied ${rangeSummary(r)}. Select where it goes, then Paste.`);
+    return r;
   }
 
   // Structural edits (paste) record the bar and beat lists before and after, so undo and redo just
@@ -1355,91 +1406,142 @@
     relinkScore();
   }
 
+  const restTicks = (b) => 3840 / b.duration;
+
+  // pasted beats with rests in the gaps, so every track keeps its timing from the start of the range
+  function withGaps(made, from) {
+    const out = [];
+    let pos = from;
+    for (const m of made) {
+      if (m.rel > pos) for (const r of restsBetween(pos, m.rel)) out.push({ beat: r, ticks: restTicks(r) });
+      out.push(m);
+      pos = Math.max(pos, m.rel + m.ticks);
+    }
+    return out;
+  }
+
+  // Copied tracks go into the tracks at the same distance from the shown track as at copy time (a
+  // single copied track goes into the shown track); fretted and other tracks only into their kind.
+  function pasteTargets(clip) {
+    const offset = state.trackIndex - clip.anchor;
+    return clip.parts.map((part) => {
+      const track = state.score.tracks[part.trackIndex + offset];
+      const staff = track && track.staves[0];
+      return { part, staff: staff && isStringed(staff) === part.stringed ? staff : null };
+    });
+  }
+
   function opPaste(mode) {
     const clip = state.clip;
     if (!clip || !state.sel) return null;
     const cursor = state.sel.beat;
-    const staff = cursor.voice.bar.staff;
-    const vi = cursor.voice.index;
-    const strings = staff.tuning.length || 6;
+    const barIndex = cursor.voice.bar.index;
     const string = state.sel.string;
+    const targets = pasteTargets(clip).filter((t) => t.staff);
+    state.pasteReport = { targets, skipped: clip.parts.length - targets.length, plans: [] };
+    if (!targets.length) return null;
 
     return structuralOp(() => {
-      const plan = pitchPlan(clip, staff);
-      state.pastePlan = plan;
-      const made = clip.groups.map((g) => g.beats.map((d) => ({ beat: makeBeat(d, strings, plan), ticks: d.ticks })));
-      const first = made[0][0].beat;
+      let first = null;
+      const jobs = targets.map(({ part, staff }) => {
+        const shown = staff === cursor.voice.bar.staff;
+        const plan = pitchPlan(part, staff);
+        if (plan) state.pasteReport.plans.push(plan);
+        const strings = staff.tuning.length || 6;
+        const made = part.beats.map((d) => ({ beat: makeBeat(d, strings, plan), ticks: d.ticks, rel: d.rel, k: d.k }));
+        if ((shown || !first) && made.length) first = made[0].beat;
+        return { staff, shown, made, vi: shown ? cursor.voice.index : 0 };
+      });
+      const voiceOf = (job, bar) => bar.voices[job.vi] || bar.voices[0];
 
       if (mode === 'insert') {
-        // all beats go in before the selected beat, in its bar (a bar that gets too long turns red)
-        const v = cursor.voice;
-        v.beats.splice(v.beats.indexOf(cursor), 0, ...made.flat().map((m) => m.beat));
-        return { beat: first, string };
+        // before the selected beat (other tracks: before their first beat at that time), in its bar
+        for (const job of jobs) {
+          const v = voiceOf(job, job.staff.bars[barIndex]);
+          let at = job.shown ? v.beats.indexOf(cursor) : v.beats.findIndex((b) => b.playbackStart >= cursor.playbackStart);
+          if (at < 0) at = v.beats.length;
+          v.beats.splice(at, 0, ...withGaps(job.made, 0).map((m) => m.beat));
+        }
+        return first && { beat: first, string };
       }
 
       if (mode === 'bars') {
         // one new bar per copied bar, after the selected beat's bar, completed with rests
-        const at = cursor.voice.bar.index + 1;
-        insertBars(at, clip.groups.map((g) => [g.num, g.den]));
-        made.forEach((group, i) => {
-          const bar = staff.bars[at + i];
-          bar.voices[vi].beats = group.map((m) => m.beat);
-          fillNow(bar);
-        });
-        return { beat: first, string };
+        const at = barIndex + 1;
+        insertBars(at, clip.bars.map((b) => [b.num, b.den]));
+        for (const job of jobs) {
+          clip.bars.forEach((cb, k) => {
+            const inBar = job.made.filter((m) => m.k === k).map((m) => ({ ...m, rel: m.rel - cb.rel }));
+            if (!inBar.length) return;
+            const bar = job.staff.bars[at + k];
+            voiceOf(job, bar).beats = withGaps(inBar, 0).map((m) => m.beat);
+            fillNow(bar);
+          });
+        }
+        return first && { beat: first, string };
       }
 
-      // overwrite: from the selected beat on, the pasted beats replace what is there, bar by bar;
-      // a beat that does not fit the rest of a bar starts the next one (added at the end if needed)
-      const queue = made.flat();
-      let bar = cursor.voice.bar;
-      let pos = cursor.playbackStart;
-      while (queue.length) {
-        const cap = bar.masterBar.calculateDuration(false);
-        const placed = [];
-        let end = pos;
-        while (queue.length && (end + queue[0].ticks <= cap || (!placed.length && pos === 0))) {
-          const m = queue.shift();
-          placed.push(m.beat);
-          end += m.ticks;
-        }
-        const v = bar.voices[vi] || bar.voices[0];
-        const before = v.beats.filter((b) => b.playbackStart < pos);
-        if (queue.length) {
-          v.beats = [...before, ...placed];
-          fillNow(bar);
-          if (!bar.nextBar) insertBars(bar.index + 1, [[bar.masterBar.timeSignatureNumerator, bar.masterBar.timeSignatureDenominator]]);
-          bar = bar.nextBar;
-          pos = 0;
-        } else {
-          const after = v.beats.filter((b) => b.playbackStart >= end);
-          const covered = v.beats.filter((b) => b.playbackStart >= pos && b.playbackStart < end);
-          const coveredEnd = covered.reduce((x, b) => Math.max(x, b.playbackStart + b.playbackDuration), end);
-          const gapEnd = after.length ? after[0].playbackStart : Math.min(coveredEnd, cap);
-          v.beats = [...before, ...placed, ...restsBetween(end, gapEnd), ...after];
-          fillNow(bar);
+      // overwrite: from the selected beat's time on, the pasted beats replace what is there, bar by
+      // bar; a beat that does not fit the rest of a bar starts the next one (added at the end if needed)
+      for (const job of jobs) {
+        const queue = withGaps(job.made, 0);
+        let bar = job.staff.bars[barIndex];
+        let pos = cursor.playbackStart;
+        while (queue.length) {
+          const cap = bar.masterBar.calculateDuration(false);
+          const placed = [];
+          let end = pos;
+          while (queue.length && (end + queue[0].ticks <= cap || (!placed.length && pos === 0))) {
+            const m = queue.shift();
+            placed.push(m.beat);
+            end += m.ticks;
+          }
+          const v = voiceOf(job, bar);
+          const before = v.beats.filter((b) => b.playbackStart < pos);
+          if (queue.length) {
+            v.beats = [...before, ...placed];
+            fillNow(bar);
+            if (!bar.nextBar) insertBars(bar.index + 1, [[bar.masterBar.timeSignatureNumerator, bar.masterBar.timeSignatureDenominator]]);
+            bar = bar.nextBar;
+            pos = 0;
+          } else {
+            const after = v.beats.filter((b) => b.playbackStart >= end);
+            const covered = v.beats.filter((b) => b.playbackStart >= pos && b.playbackStart < end);
+            const coveredEnd = covered.reduce((x, b) => Math.max(x, b.playbackStart + b.playbackDuration), end);
+            const gapEnd = after.length ? after[0].playbackStart : Math.min(coveredEnd, cap);
+            v.beats = [...before, ...placed, ...restsBetween(end, gapEnd), ...after];
+            fillNow(bar);
+          }
         }
       }
-      return { beat: first, string };
+      return first && { beat: first, string };
     });
   }
 
   function paste(mode) {
     closePasteMenu();
-    if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
+    const clip = state.clip;
+    if (!clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
     if (!state.sel || !isStringed(currentStaff())) return;
     clearRange();
-    state.pastePlan = null;
     exec(opPaste(mode));
-    const plan = state.pastePlan;
-    const count = state.clip.groups.reduce((n, g) => n + g.beats.length, 0);
-    const notes = [`Pasted ${count} beat${count === 1 ? '' : 's'}${state.clip.trackIndex !== state.trackIndex ? ` from ${state.clip.trackName}` : ''}.`];
+    const rep = state.pasteReport;
+    if (!rep.targets.length) { setStatus('The copied tracks have no matching track here.'); return; }
+    const count = rep.targets.reduce((n, t) => n + t.part.beats.length, 0);
+    const names = rep.targets.map((t) => trackName(t.staff.track));
+    const one = rep.targets.length === 1 && clip.parts.length === 1;
+    const msg = [one
+      ? `Pasted ${plural(count, 'beat')}${clip.parts[0].trackIndex !== state.trackIndex ? ` from ${clip.parts[0].trackName}` : ''}.`
+      : `Pasted ${plural(count, 'beat')} into ${plural(names.length, 'track')} (${names.join(', ')}).`];
+    if (rep.skipped) msg.push(`${plural(rep.skipped, 'copied track')} had no matching track here.`);
+    const plan = rep.plans[0];
     if (plan) {
       const oct = { '-24': ', two octaves down', '-12': ', an octave down', '12': ', an octave up', '24': ', two octaves up' }[plan.shift] || '';
-      notes.push(`Other tuning: notes moved to the strings and frets with the same pitch${oct}.`);
-      if (plan.dropped) notes.push(`${plan.dropped} note${plan.dropped === 1 ? '' : 's'} could not be played here and ${plan.dropped === 1 ? 'was' : 'were'} left out.`);
+      msg.push(`Other tuning: notes moved to the strings and frets with the same pitch${rep.plans.length === 1 ? oct : ''}.`);
+      const dropped = rep.plans.reduce((n, p) => n + p.dropped, 0);
+      if (dropped) msg.push(`${plural(dropped, 'note')} could not be played here and ${dropped === 1 ? 'was' : 'were'} left out.`);
     }
-    setStatus(notes.join(' '));
+    setStatus(msg.join(' '));
   }
 
   const pasteMenu = $('pasteMenu');
@@ -1682,8 +1784,8 @@
     if (ctrl && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); redo(); return; }
     if (!state.sel) return;
     const { beat, string } = state.sel;
-    if (ctrl && (e.key === 'c' || e.key === 'C') && !String(window.getSelection())) { e.preventDefault(); copySelection(); return; }
-    if (ctrl && (e.key === 'x' || e.key === 'X')) { e.preventDefault(); cutSelection(); return; }
+    if (ctrl && (e.key === 'c' || e.key === 'C') && !String(window.getSelection())) { e.preventDefault(); copySelection(e.shiftKey); return; }
+    if (ctrl && (e.key === 'x' || e.key === 'X')) { e.preventDefault(); cutSelection(e.shiftKey); return; }
     if (ctrl && (e.key === 'v' || e.key === 'V')) { e.preventDefault(); openPasteMenu(); return; }
     if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
