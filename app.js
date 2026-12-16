@@ -331,6 +331,9 @@
     setDirty(!!(state.lib && state.lib.edited && !state.lib.id));
     buildTrackSelect();
     afterTrackChange();
+    marked.length = 0; // marks belonged to the previous score
+    markSig = '';
+    if (state.editing && updateOverflowMarks()) api.render();
   });
 
   api.error.on((e) => {
@@ -357,6 +360,7 @@
     state.trackIndex = i;
     state.sel = null;
     state.activeBeats = [];
+    updateOverflowMarks(); // marks follow the shown track
     api.renderTracks([state.score.tracks[i]]);
     afterTrackChange();
     if (state.editing) setEditing(true);
@@ -598,6 +602,7 @@
       if (staff && staff.bars.length) selectBeat(staff.bars[0].voices[0].beats[0], staff.tuning.length);
     }
     if (on && !isStringed(currentStaff()) && state.score) setStatus('Editing works on guitar and bass tracks only.');
+    if (state.score && updateOverflowMarks()) api.render();
     updateFretboard();
     drawSelection();
     updateEditInfo();
@@ -696,11 +701,71 @@
     afterEdit(op.selectAfter);
   }
 
+  // ---------- red marks for beats past the end of their bar ----------
+  // In edit mode, beats that run past the bar's time signature are drawn red (fret numbers, note heads,
+  // rests) so the user sees what to fix. Colors live in the model only while editing; they are not
+  // written by the .gp exporter, and colors that were already there are restored when the marks go.
+
+  const RED = new M.Color(220, 38, 38);
+  const marked = []; // { obj, prev: [[key, color | undefined]], created }
+  let markSig = '';
+
+  function overflowBeats() {
+    if (!state.editing || !state.score) return [];
+    const out = [];
+    for (const staff of currentTrack().staves) {
+      for (const bar of staff.bars) {
+        if (bar.masterBar.isAnacrusis) continue;
+        const end = bar.masterBar.calculateDuration(false);
+        for (const v of bar.voices) {
+          for (const b of v.beats) {
+            if (!b.isEmpty && b.playbackStart + b.playbackDuration > end) out.push(b);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function paint(obj, StyleClass, keys) {
+    let created = false;
+    if (!obj.style) { obj.style = new StyleClass(); created = true; }
+    const prev = keys.map((k) => [k, obj.style.colors.has(k) ? obj.style.colors.get(k) : undefined]);
+    for (const k of keys) obj.style.colors.set(k, RED);
+    marked.push({ obj, prev, created });
+  }
+
+  function clearMarks() {
+    while (marked.length) {
+      const { obj, prev, created } = marked.pop();
+      if (created) { obj.style = undefined; continue; }
+      for (const [k, v] of prev) { if (v === undefined) obj.style.colors.delete(k); else obj.style.colors.set(k, v); }
+    }
+  }
+
+  // Returns true when the marks changed (the caller re-renders)
+  function updateOverflowMarks() {
+    const beats = overflowBeats();
+    const sig = beats.map((b) => b.id + ':' + b.notes.map((n) => n.id).join(',')).join('|');
+    if (sig === markSig) return false;
+    clearMarks();
+    for (const b of beats) {
+      if (b.notes.length) {
+        for (const n of b.notes) paint(n, M.NoteStyle, [M.NoteSubElement.GuitarTabFretNumber, M.NoteSubElement.StandardNotationNoteHead]);
+      } else {
+        paint(b, M.BeatStyle, [M.BeatSubElement.GuitarTabRests, M.BeatSubElement.StandardNotationRests]);
+      }
+    }
+    markSig = sig;
+    return true;
+  }
+
   function afterEdit(select) {
     if (state.playing) api.pause();
     state.score.finish(api.settings);
     if (select) state.sel = { beat: select.beat, string: select.string || (state.sel && state.sel.string) || 1 };
     setDirty(true);
+    updateOverflowMarks();
     api.render();
     api.loadMidiForScore();
     updateFretboard();
@@ -1011,7 +1076,7 @@
     if (!diff) return '';
     const n = fmtBeats(diff);
     const unit = diff > 1 ? 'beats' : 'beat';
-    return actual > expected ? 'bar is ' + n + ' ' + unit + ' too long' : 'bar needs ' + n + ' more ' + unit;
+    return actual > expected ? 'bar is ' + n + ' ' + unit + ' too long (red)' : 'bar needs ' + n + ' more ' + unit;
   }
 
   // Small "3½ / 4" pill for the bar being edited. It tries spots around the bar (below right, below left,
