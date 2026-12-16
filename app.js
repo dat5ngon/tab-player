@@ -484,8 +484,9 @@
   });
 
   // ---------- portrait phone layout ----------
-  // On portrait phones the toolbar becomes a vertical rail right of the score: Edit, the edit actions
-  // (moved in from the edit bar), then track, mixer, view and zoom. The fretboard stays horizontal.
+  // On portrait phones the player becomes a vertical rail right of the score, and the toolbar (Edit,
+  // the edit actions moved in from the edit bar, track, mixer, view, zoom) takes the player's place
+  // at the bottom. The fretboard stays horizontal.
 
   const portraitPhone = window.matchMedia('(orientation: portrait) and (max-width: 700px)');
 
@@ -493,13 +494,16 @@
     const rail = portraitPhone.matches;
     const main = document.querySelector('.main');
     const toolbar = document.querySelector('.toolbar');
+    const player = document.querySelector('.player');
     const actions = document.querySelector('.edit-actions');
     document.body.classList.toggle('rail', rail);
     if (rail) {
-      if (toolbar.parentElement !== main) main.appendChild(toolbar);
+      if (player.parentElement !== main) main.appendChild(player);
+      if (toolbar.previousElementSibling !== $('fretPanel')) $('fretPanel').after(toolbar);
       if (actions.parentElement !== toolbar) toolbar.appendChild(actions);
     } else {
-      if (toolbar.parentElement === main) document.body.insertBefore(toolbar, main);
+      if (player.parentElement === main) $('fretPanel').after(player);
+      if (toolbar.nextElementSibling !== main) document.body.insertBefore(toolbar, main);
       if (actions.parentElement === toolbar) document.querySelector('.edit-row').appendChild(actions);
     }
     drawSelection();

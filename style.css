@@ -416,39 +416,40 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 .cloud-status { font-size: 13px; color: var(--muted); margin: 8px 0 0; min-height: 1em; }
 .cloud-status.error { color: var(--danger); }
 
-/* portrait phones: the toolbar is a vertical rail right of the score (applyLayout moves it into .main) */
-body.rail .main > .toolbar {
+/* portrait phones: the player is a vertical rail right of the score and the toolbar sits at the
+   bottom (applyLayout moves the player into .main and the toolbar after the fretboard) */
+body.rail .main > .player {
   order: 1;
   flex: 0 0 auto;
-  width: 116px;
+  width: 104px;
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 6px;
   overflow-x: hidden;
   overflow-y: auto;
-  border-bottom: 0;
+  border-top: 0;
   border-left: 1px solid var(--line);
 }
-body.rail .main > .toolbar > * { flex-shrink: 0; max-width: 100%; }
-body.rail .toolbar select { width: 100%; padding: 6px 4px; font-size: 13px; }
-body.rail .toolbar .btn { justify-content: center; }
-body.rail #editToggle { order: -2; padding: 6px; font-size: 14px; }
+body.rail .main > .player > * { flex-shrink: 0; max-width: 100%; }
+body.rail .player .play-btn, body.rail .player #btnStop { align-self: center; }
+body.rail .player .time { min-width: 0; text-align: center; font-size: 13px; }
+body.rail .player .speed { flex-direction: column; gap: 2px; }
+body.rail .player .speed span { min-width: 0; text-align: center; }
+body.rail .player .speed input { width: 100%; }
+body.rail .player-toggles { flex-direction: column; flex-wrap: nowrap; gap: 5px; }
+body.rail .player-toggles .pill { padding: 5px 4px; font-size: 12px; text-align: center; white-space: normal; line-height: 1.15; }
+body.rail .toolbar { border-bottom: 0; border-top: 1px solid var(--line); flex-wrap: wrap; overflow-x: hidden; row-gap: 6px; }
 body.rail .toolbar .edit-actions {
-  order: -1;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-  overflow: visible;
-  padding: 0 0 8px;
-  border-bottom: 1px solid var(--line);
+  order: -2;
+  flex: 1 0 100%;
+  overflow-x: auto;
+  padding-bottom: 2px;
 }
-body.rail .toolbar .edit-actions .btn { padding: 4px 3px; font-size: 12px; white-space: normal; text-align: center; line-height: 1.12; min-height: 32px; }
-/* pairs: arrows, Longer/Shorter, Insert/Delete beat, Undo/Redo; full width: Remove note, Add bar */
-body.rail .toolbar .edit-actions [data-cmd="delnote"], body.rail .toolbar .edit-actions [data-cmd="addbar"] { grid-column: 1 / -1; }
 body:not(.editing) .toolbar .edit-actions { display: none; }
-body.rail .toolbar .status { margin: 0; font-size: 12px; white-space: normal; }
+body.rail .toolbar select { flex: 1 1 0; min-width: 0; padding: 6px 4px; }
+body.rail .toolbar .status { flex: 1 0 100%; margin: 0; font-size: 12px; white-space: normal; }
 body.rail .drawer.right { order: 2; }
 body.rail .edit-row { flex-direction: column; align-items: stretch; }
 /* fret buttons in two rows (0-12, 13-24) instead of a scrolling strip */
