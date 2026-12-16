@@ -191,6 +191,15 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 }
 .edit-info { font-size: 13px; flex: 1; min-width: 200px; }
 .edit-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.edit-actions .sym { display: none; }
+/* phones and short screens: symbols instead of words so all edit buttons fit (title keeps the name) */
+@media (max-width: 700px), (max-height: 500px) {
+  .edit-actions .lbl { display: none; }
+  .edit-actions .sym { display: inline; }
+  .edit-actions .btn { min-width: 34px; padding: 4px 6px; font-size: 15px; justify-content: center; }
+}
+body.rail .toolbar .edit-actions { gap: 4px; }
+body.rail .toolbar .edit-actions .btn { flex: 1 1 0; min-width: 24px; padding: 4px 1px; }
 
 /* fretboard */
 .fretpanel { background: var(--panel); border-top: 1px solid var(--line); }
