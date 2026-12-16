@@ -1,4 +1,5 @@
-// SVG fretboard. Strings use alphaTab numbering: 1 = lowest string, drawn at the bottom like tablature.
+// SVG fretboard, or in compact mode a grid of buttons (a row per string, a button per fret number).
+// Strings use alphaTab numbering: 1 = lowest string, drawn at the bottom like tablature.
 (function () {
   'use strict';
 
@@ -34,6 +35,7 @@
       this.fretW = 52;
       this.openW = 60;
       this.gap = 26; // distance between strings
+      this.compact = false;
       this.build();
       // always span the full width of the panel; rebuild when the width changes
       if (window.ResizeObserver) {
@@ -41,6 +43,7 @@
         new ResizeObserver(() => {
           clearTimeout(t);
           t = setTimeout(() => {
+            if (this.compact) return; // the grid follows the width through CSS
             const gap = this.gap;
             if (Math.abs(this.calcFretW() - this.fretW) > 0.5 || gap !== this.gap) this.build();
           }, 60);
@@ -74,6 +77,11 @@
     setTuning(tuning, capo) {
       this.tuning = tuning && tuning.length ? tuning.slice() : [];
       this.capo = capo || 0;
+      this.build();
+    }
+
+    setCompact(on) {
+      this.compact = !!on;
       this.build();
     }
 
@@ -115,11 +123,13 @@
     build() {
       this.fretW = this.calcFretW();
       this.host.innerHTML = '';
+      this.svg = null;
+      this.grid = null;
       if (!this.strings) {
         this.host.innerHTML = '<p class="fb-empty">This track has no strings (drums or a pitched instrument).</p>';
-        this.svg = null;
         return;
       }
+      if (this.compact) { this.buildCompact(); return; }
       const g = this.geometry();
       const z = this.sizes();
       const svg = el('svg', {
@@ -188,6 +198,61 @@
       this.drawMarks();
     }
 
+    stringName(s) {
+      const nameOf = (k) => NOTE_NAMES[(this.openPitch(k) % 12 + 12) % 12];
+      const n = this.strings;
+      return s === n && n > 1 && nameOf(s) === nameOf(1) ? nameOf(s).toLowerCase() : nameOf(s);
+    }
+
+    // Compact mode: the string names and fret numbers as buttons, high string on top. The buttons
+    // never take keyboard focus, like the drawn board (the arrow keys stay with the selection).
+    buildCompact() {
+      const grid = document.createElement('div');
+      grid.className = 'fb-grid';
+      grid.setAttribute('role', 'group');
+      grid.setAttribute('aria-label', 'Fretboard (compact)');
+      grid.style.gridTemplateColumns = `auto repeat(${this.frets + 1}, minmax(22px, 1fr))`;
+      this.cells = {};
+      this.labels = {};
+      for (let s = this.strings; s >= 1; s--) {
+        const label = document.createElement('span');
+        label.className = 'fb-glabel';
+        label.textContent = this.stringName(s);
+        grid.appendChild(label);
+        this.labels[s] = label;
+        this.cells[s] = [];
+        for (let f = 0; f <= this.frets; f++) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'fb-cell' + (INLAYS.includes(f) || DOUBLE_INLAYS.includes(f) ? ' fb-cell-inlay' : '') + (f === 0 ? ' fb-cell-open' : '');
+          b.tabIndex = -1;
+          b.textContent = f;
+          b.dataset.s = s;
+          b.dataset.f = f;
+          b.title = this.describe(s, f);
+          b.setAttribute('aria-label', this.describe(s, f));
+          grid.appendChild(b);
+          this.cells[s].push(b);
+        }
+      }
+      const pos = (e) => {
+        const b = e.target.closest('.fb-cell');
+        return b ? { string: +b.dataset.s, fret: +b.dataset.f } : null;
+      };
+      grid.addEventListener('mousedown', (e) => e.preventDefault());
+      grid.addEventListener('click', (e) => {
+        const p = pos(e);
+        if (p && this.onPick) this.onPick(p.string, p.fret, e, false);
+      });
+      grid.addEventListener('contextmenu', (e) => {
+        const p = pos(e);
+        if (p && this.onPick && this.editable) { e.preventDefault(); this.onPick(p.string, p.fret, e, true); }
+      });
+      this.host.appendChild(grid);
+      this.grid = grid;
+      this.drawMarks();
+    }
+
     openPitch(s) {
       return this.tuning[this.strings - s];
     }
@@ -220,6 +285,15 @@
 
     // on narrow screens keep the notes being shown inside the visible part of the board
     revealMarks() {
+      if (this.grid && this.marks.length) {
+        const sc = this.scroller.getBoundingClientRect();
+        const xs = this.marks.filter((m) => this.cells[m.string]).map((m) => {
+          const r = this.cells[m.string][Math.min(m.fret, this.frets)].getBoundingClientRect();
+          return r.left + r.width / 2 - sc.left + this.scroller.scrollLeft;
+        });
+        if (xs.length) this.scrollToX(Math.min(...xs), Math.max(...xs));
+        return;
+      }
       if (!this.svg || !this.marks.length) return;
       const xs = this.marks.map((m) => this.fretX(Math.min(m.fret, this.frets)));
       this.scrollToX(Math.min(...xs), Math.max(...xs));
@@ -236,6 +310,24 @@
     }
 
     drawMarks() {
+      if (this.grid) {
+        for (const s in this.cells) {
+          this.labels[s].classList.toggle('fb-glabel-cur', +s === this.cursorString);
+          for (const b of this.cells[s]) {
+            b.className = b.className.replace(/ fb-c-\w+| fb-row-cur/g, '');
+            if (+s === this.cursorString) b.className += ' fb-row-cur';
+            b.textContent = b.dataset.f;
+          }
+        }
+        for (const m of this.marks) {
+          const row = this.cells[m.string];
+          if (!row) continue;
+          const b = row[Math.min(m.fret, this.frets)];
+          b.className += ' fb-c-' + (m.kind || 'play');
+          if (m.dead) b.textContent = 'x';
+        }
+        return;
+      }
       if (!this.svg) return;
       this.markLayer.innerHTML = '';
       this.cursorLayer.innerHTML = '';

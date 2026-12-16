@@ -575,6 +575,17 @@
     $('fretPanel').hidden = !on;
     document.body.classList.toggle('fret-shown', on);
   });
+  // compact fretboard (buttons only), remembered between visits
+  const COMPACT_KEY = 'tabPlayerFretCompact';
+  bindToggle('compactFret', (on) => {
+    if (on) localStorage.setItem(COMPACT_KEY, '1'); else localStorage.removeItem(COMPACT_KEY);
+    fretboard.setCompact(on);
+    updateFretboard();
+  });
+  if (localStorage.getItem(COMPACT_KEY)) {
+    $('compactFret').setAttribute('aria-pressed', 'true');
+    fretboard.setCompact(true);
+  }
 
   // ---------- portrait phone layout ----------
   // On portrait phones the player becomes a vertical rail right of the score, and the toolbar (Edit,
