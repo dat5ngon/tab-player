@@ -158,6 +158,14 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 }
 .drawer.right { order: 2; border-right: 0; border-left: 1px solid var(--line); }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; }
+/* phones: drawers slide over the score instead of squeezing it (a near-zero score width made
+   alphaTab render with a negative height) */
+@media (max-width: 700px) {
+  .drawer { position: absolute; top: 0; bottom: 0; left: 0; z-index: 40; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+  .drawer.right { left: auto; right: 0; }
+}
+/* alphaTab's cursor and selection use high z-index values: keep them inside the score area */
+.viewport { isolation: isolate; }
 .drawer h2 { font-size: 16px; margin: 4px 0; }
 .hint { color: var(--muted); font-size: 13px; }
 .lib-list, .mix-list { list-style: none; margin: 0; padding: 0; }
@@ -177,6 +185,8 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .lib-meta { font-size: 12px; color: var(--muted); }
 .mix-list li { display: grid; grid-template-columns: 1fr auto auto auto 80px; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .mix-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.mix-sound { grid-column: 1 / -1; width: 100%; font-size: 13px; padding: 4px 6px; }
+.mix-kit { color: var(--muted); padding: 0; }
 .mix-list input[type="range"] { width: 80px; accent-color: var(--accent); }
 @media (max-width: 700px) {
   .mix-list li { grid-template-columns: minmax(0, 1fr) auto auto auto 52px; gap: 4px; }

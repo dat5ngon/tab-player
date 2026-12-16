@@ -388,6 +388,71 @@
     updateEditInfo();
   }
 
+  // General MIDI instruments (program 0-127), in families of 8; the sound font has all of them
+  const GM_FAMILIES = ['Piano', 'Chromatic percussion', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass',
+    'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth effects', 'Ethnic', 'Percussive', 'Sound effects'];
+  const GM_NAMES = ('Acoustic grand piano|Bright acoustic piano|Electric grand piano|Honky-tonk piano|Electric piano 1|Electric piano 2|Harpsichord|Clavinet|' +
+    'Celesta|Glockenspiel|Music box|Vibraphone|Marimba|Xylophone|Tubular bells|Dulcimer|' +
+    'Drawbar organ|Percussive organ|Rock organ|Church organ|Reed organ|Accordion|Harmonica|Tango accordion|' +
+    'Nylon guitar|Steel guitar|Jazz guitar|Clean electric guitar|Muted electric guitar|Overdriven guitar|Distortion guitar|Guitar harmonics|' +
+    'Acoustic bass|Finger bass|Pick bass|Fretless bass|Slap bass 1|Slap bass 2|Synth bass 1|Synth bass 2|' +
+    'Violin|Viola|Cello|Contrabass|Tremolo strings|Pizzicato strings|Orchestral harp|Timpani|' +
+    'String ensemble 1|String ensemble 2|Synth strings 1|Synth strings 2|Choir aahs|Voice oohs|Synth voice|Orchestra hit|' +
+    'Trumpet|Trombone|Tuba|Muted trumpet|French horn|Brass section|Synth brass 1|Synth brass 2|' +
+    'Soprano sax|Alto sax|Tenor sax|Baritone sax|Oboe|English horn|Bassoon|Clarinet|' +
+    'Piccolo|Flute|Recorder|Pan flute|Blown bottle|Shakuhachi|Whistle|Ocarina|' +
+    'Square lead|Sawtooth lead|Calliope lead|Chiff lead|Charang lead|Voice lead|Fifths lead|Bass and lead|' +
+    'New age pad|Warm pad|Polysynth pad|Choir pad|Bowed pad|Metallic pad|Halo pad|Sweep pad|' +
+    'Rain|Soundtrack|Crystal|Atmosphere|Brightness|Goblins|Echoes|Sci-fi|' +
+    'Sitar|Banjo|Shamisen|Koto|Kalimba|Bagpipe|Fiddle|Shanai|' +
+    'Tinkle bell|Agogo|Steel drums|Woodblock|Taiko drum|Melodic tom|Synth drum|Reverse cymbal|' +
+    'Guitar fret noise|Breath noise|Seashore|Bird tweet|Telephone ring|Helicopter|Applause|Gunshot').split('|');
+
+  function soundSelect(t) {
+    const sel = document.createElement('select');
+    sel.className = 'mix-sound';
+    sel.setAttribute('aria-label', 'Sound of ' + trackName(t));
+    sel.title = 'Sound';
+    GM_FAMILIES.forEach((fam, f) => {
+      const g = document.createElement('optgroup');
+      g.label = fam;
+      for (let i = f * 8; i < f * 8 + 8; i++) {
+        const o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = GM_NAMES[i];
+        g.appendChild(o);
+      }
+      sel.appendChild(g);
+    });
+    sel.value = String(t.playbackInfo.program);
+    sel.onchange = () => {
+      setTrackSound(t, parseInt(sel.value, 10));
+      sel.blur();
+    };
+    return sel;
+  }
+
+  // The program is part of the file (saved in .gp). Files also set the sound with instrument
+  // automations (Guitar Pro puts one on the first beat), so automations that use the track's current
+  // sound change with it; switches to another instrument later in the song stay.
+  function setTrackSound(t, program) {
+    if (state.playing) api.pause();
+    const old = t.playbackInfo.program;
+    const others = new Set();
+    for (const st of t.staves) for (const b of st.bars) for (const v of b.voices) for (const x of v.beats) {
+      for (const a of x.automations) {
+        if (a.type !== M.AutomationType.Instrument) continue;
+        if (a.value === old) a.value = program;
+        else if (a.value !== program) others.add(a.value);
+      }
+    }
+    t.playbackInfo.program = program;
+    api.loadMidiForScore();
+    setDirty(true);
+    const extra = [...others].map((p) => GM_NAMES[p]).filter(Boolean);
+    setStatus(`${trackName(t)} now plays as ${GM_NAMES[program]}.` + (extra.length ? ` The song still switches it to ${extra.join(', ')} at some points.` : ''));
+  }
+
   function buildMixer() {
     const list = $('mixList');
     list.innerHTML = '';
@@ -436,6 +501,12 @@
         copy.setAttribute('aria-pressed', String(on));
       };
       li.append(name, mute, solo, copy, vol);
+      if (t.staves.some((st) => st.isPercussion)) {
+        const kit = document.createElement('span');
+        kit.className = 'mix-sound mix-kit';
+        kit.textContent = 'Drum kit';
+        li.append(kit);
+      } else li.append(soundSelect(t));
       list.appendChild(li);
     });
   }
