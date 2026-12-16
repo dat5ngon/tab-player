@@ -365,6 +365,8 @@
   function selectTrack(i) {
     state.trackIndex = i;
     state.sel = null;
+    clearRange(); // alphaTab would redraw a highlight on beats of the hidden track
+    endCopyMode();
     state.activeBeats = [];
     updateOverflowMarks(); // marks follow the shown track
     api.renderTracks([state.score.tracks[i]]);
@@ -1073,13 +1075,61 @@
     return { fields: plainFields(b), ticks: b.playbackDuration, notes: b.notes.map(plainFields) };
   }
 
-  function makeBeat(data, strings) {
+  // open-string pitches by string number (index 0 = string 1, the lowest), capo included
+  function openPitches(staff) {
+    const t = staff.tuning;
+    return t.map((_, i) => staff.capo + t[t.length - 1 - i]);
+  }
+
+  // Between staves with another tuning or string count (guitar to bass, drop D, 7-string), pasted
+  // notes keep their pitch: one octave shift for the whole paste (the one that drops fewest notes, then
+  // gives the lowest frets), then each note goes on the free string whose fret is closest to the
+  // copied fret. Returns null when the tunings match: strings and frets are kept as they are.
+  function pitchPlan(clip, staff) {
+    const src = clip.tuning, tgt = openPitches(staff);
+    if (src.length === tgt.length && src.every((p, i) => p === tgt[i])) return null;
+    const pitches = clip.groups.flatMap((g) => g.beats.flatMap((d) => d.notes.map((n) => src[n.string - 1] + n.fret)));
+    let best = { shift: 0, cost: Infinity };
+    for (const shift of [0, -12, 12, -24, 24]) {
+      let cost = 0;
+      for (const p of pitches) {
+        const frets = tgt.map((o) => p + shift - o).filter((f) => f >= 0 && f <= MAX_FRET);
+        cost += frets.length ? Math.min(...frets) : 1000;
+      }
+      if (cost < best.cost) best = { shift, cost };
+    }
+    return { src, tgt, shift: best.shift, dropped: 0 };
+  }
+
+  // [noteData, string, fret] for the notes of one copied beat
+  function placeNotes(notes, plan, strings) {
+    if (!plan) return notes.filter((nd) => nd.string <= strings).map((nd) => [nd, nd.string, nd.fret]);
+    const used = new Set();
+    const out = [];
+    const byPitch = notes.map((nd) => ({ nd, p: plan.src[nd.string - 1] + nd.fret + plan.shift })).sort((a, b) => b.p - a.p);
+    for (const { nd, p } of byPitch) {
+      let pick = null;
+      plan.tgt.forEach((o, i) => {
+        const fret = p - o;
+        if (used.has(i + 1) || fret < 0 || fret > MAX_FRET) return;
+        const score = Math.abs(fret - nd.fret) * 10 + Math.abs(i + 1 - nd.string);
+        if (!pick || score < pick.score) pick = { string: i + 1, fret, score };
+      });
+      if (!pick) { plan.dropped++; continue; }
+      used.add(pick.string);
+      out.push([nd, pick.string, pick.fret]);
+    }
+    return out;
+  }
+
+  function makeBeat(data, strings, plan) {
     const b = new M.Beat();
     applyFields(b, data.fields);
-    for (const nd of data.notes) {
-      if (nd.string > strings) continue; // e.g. a 6-string part pasted into a bass
+    for (const [nd, string, fret] of placeNotes(data.notes, plan, strings)) {
       const n = new M.Note();
       applyFields(n, nd);
+      n.string = string;
+      n.fret = fret;
       b.addNote(n);
     }
     return b;
@@ -1190,7 +1240,13 @@
       }
       g.beats.push(beatData(b));
     }
-    state.clip = { groups: groups.map(({ num, den, beats: bs }) => ({ num, den, beats: bs })) };
+    const staff = beats[0].voice.bar.staff;
+    state.clip = {
+      groups: groups.map(({ num, den, beats: bs }) => ({ num, den, beats: bs })),
+      tuning: openPitches(staff),
+      trackIndex: staff.track.index,
+      trackName: staff.track.name || 'Track ' + (staff.track.index + 1),
+    };
     $('btnPaste').disabled = false;
     const bars = groups.length > 1 ? ` from ${groups.length} bars` : '';
     setStatus(`Copied ${beats.length} beat${beats.length === 1 ? '' : 's'}${bars}. Select where it goes, then Paste.`);
@@ -1309,7 +1365,9 @@
     const string = state.sel.string;
 
     return structuralOp(() => {
-      const made = clip.groups.map((g) => g.beats.map((d) => ({ beat: makeBeat(d, strings), ticks: d.ticks })));
+      const plan = pitchPlan(clip, staff);
+      state.pastePlan = plan;
+      const made = clip.groups.map((g) => g.beats.map((d) => ({ beat: makeBeat(d, strings, plan), ticks: d.ticks })));
       const first = made[0][0].beat;
 
       if (mode === 'insert') {
@@ -1371,7 +1429,17 @@
     if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
     if (!state.sel || !isStringed(currentStaff())) return;
     clearRange();
+    state.pastePlan = null;
     exec(opPaste(mode));
+    const plan = state.pastePlan;
+    const count = state.clip.groups.reduce((n, g) => n + g.beats.length, 0);
+    const notes = [`Pasted ${count} beat${count === 1 ? '' : 's'}${state.clip.trackIndex !== state.trackIndex ? ` from ${state.clip.trackName}` : ''}.`];
+    if (plan) {
+      const oct = { '-24': ', two octaves down', '-12': ', an octave down', '12': ', an octave up', '24': ', two octaves up' }[plan.shift] || '';
+      notes.push(`Other tuning: notes moved to the strings and frets with the same pitch${oct}.`);
+      if (plan.dropped) notes.push(`${plan.dropped} note${plan.dropped === 1 ? '' : 's'} could not be played here and ${plan.dropped === 1 ? 'was' : 'were'} left out.`);
+    }
+    setStatus(notes.join(' '));
   }
 
   const pasteMenu = $('pasteMenu');
