@@ -199,10 +199,10 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
   .edit-actions .btn { min-width: 34px; padding: 4px 6px; font-size: 15px; justify-content: center; }
 }
 body.rail .toolbar .edit-actions { gap: 4px; }
-body.rail .toolbar .edit-actions .btn { flex: 1 1 0; min-width: 24px; padding: 4px 1px; }
+body.rail .toolbar .edit-actions .btn { flex: 1 1 0; min-width: 22px; padding: 4px 1px; }
 @media (max-width: 340px) {
-  body.rail .toolbar .edit-actions { gap: 3px; }
-  body.rail .toolbar .edit-actions .btn { min-width: 22px; font-size: 14px; }
+  body.rail .toolbar .edit-actions { gap: 2px; }
+  body.rail .toolbar .edit-actions .btn { min-width: 20px; font-size: 14px; }
 }
 
 /* fretboard */

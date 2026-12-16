@@ -19,7 +19,8 @@
     editing: false,
     sel: null,        // { beat, string }
     range: null,      // { from, to } beats for Copy (drag, Shift+click, Shift+arrows)
-    copyFrom: null,   // first beat while the Copy button waits for a tap on the last one
+    copyFrom: null,   // first beat while the Copy or Cut button waits for a tap on the last one
+    copyCut: false,   // that wait is for Cut
     clip: null,       // copied beats as plain data, kept across files: { groups: [{ num, den, beats }] }
     undo: [],
     redo: [],
@@ -661,11 +662,11 @@
     // have no drag selection or Shift)
     if (state.copyFrom) {
       const from = state.copyFrom;
+      const cut = state.copyCut;
       endCopyMode();
       selectBeat(beat, keep);
-      setRange(from, beat);
-      state.range.shift = true; // redraw the highlight after alphaTab ends its own selection
-      copySelection();
+      // copy or cut on release: alphaTab ends its own selection then, and must not find its beats gone
+      state.range = { from, to: beat, shift: true, pending: cut ? 'cut' : 'copy' };
       return;
     }
     // Shift+click extends the range from its start (or the selected beat); a plain press starts one
@@ -682,8 +683,12 @@
     if (!state.editing || !state.range) return;
     if (state.range.shift) {
       // alphaTab ends its own selection on the pressed beat; draw the extended range after it
-      const { from, to } = state.range;
-      setTimeout(() => setRange(from, to), 0);
+      const { from, to, pending } = state.range;
+      setTimeout(() => {
+        setRange(from, to);
+        if (pending === 'cut') cutSelection();
+        else if (pending === 'copy') copySelection();
+      }, 0);
     } else if (beat) state.range.to = beat;
   });
 
@@ -1122,18 +1127,54 @@
   function endCopyMode() {
     if (!state.copyFrom) return;
     state.copyFrom = null;
-    document.querySelector('[data-cmd="copy"]').setAttribute('aria-pressed', 'false');
+    state.copyCut = false;
+    for (const c of ['copy', 'cut']) document.querySelector(`[data-cmd="${c}"]`).setAttribute('aria-pressed', 'false');
   }
 
-  // Copy button: copies the range; with only one beat selected it first asks for the last beat
-  // (tap Copy again to copy just the selected beat)
-  function copyButton() {
+  // Copy and Cut buttons: act on the range; with only one beat selected they first ask for the last
+  // beat (tap the button again to take just the selected beat)
+  function copyButton(cut) {
     const r = state.range;
-    if (state.copyFrom || (r && r.from !== r.to)) { endCopyMode(); copySelection(); return; }
+    if ((state.copyFrom && state.copyCut === cut) || (r && r.from !== r.to)) {
+      endCopyMode();
+      if (cut) cutSelection(); else copySelection();
+      return;
+    }
     if (!state.sel) return;
-    state.copyFrom = state.sel.beat;
-    document.querySelector('[data-cmd="copy"]').setAttribute('aria-pressed', 'true');
-    setStatus('Tap the last beat to copy, or Copy again for this beat only.');
+    const from = state.copyFrom || state.sel.beat;
+    endCopyMode();
+    state.copyFrom = from;
+    state.copyCut = cut;
+    document.querySelector(`[data-cmd="${cut ? 'cut' : 'copy'}"]`).setAttribute('aria-pressed', 'true');
+    setStatus(cut ? 'Tap the last beat to cut, or Cut again for this beat only.' : 'Tap the last beat to copy, or Copy again for this beat only.');
+  }
+
+  // Cut: copy, then take the beats out of their bars; bars left short are completed with rests
+  function cutSelection() {
+    if (!state.sel || !isStringed(currentStaff())) return;
+    const beats = rangeBeats();
+    if (!beats.length) return;
+    copySelection();
+    exec(opCutBeats(beats));
+    const bars = new Set(beats.map((b) => b.voice.bar)).size;
+    setStatus(`Cut ${beats.length} beat${beats.length === 1 ? '' : 's'}${bars > 1 ? ` from ${bars} bars` : ''}. Select where it goes, then Paste.`);
+  }
+
+  function opCutBeats(beats) {
+    const gone = new Set(beats);
+    const string = state.sel.string;
+    let next = beats[beats.length - 1].nextBeat;
+    while (next && gone.has(next)) next = next.nextBeat;
+    const voices = [...new Set(beats.map((b) => b.voice))];
+    return structuralOp(() => {
+      for (const v of voices) {
+        v.beats = v.beats.filter((b) => !gone.has(b));
+        if (!v.beats.length) v.beats = restsBetween(0, v.bar.masterBar.calculateDuration(false));
+        fillNow(v.bar);
+      }
+      const beat = next && next.voice.beats.includes(next) ? next : voices[0].beats[0];
+      return { beat, string };
+    });
   }
 
   function copySelection() {
@@ -1370,7 +1411,8 @@
 
   function command(cmd) {
     if (!state.score) return;
-    if (cmd === 'copy') return copyButton();
+    if (cmd === 'copy') return copyButton(false);
+    if (cmd === 'cut') return copyButton(true);
     endCopyMode();
     if (cmd === 'paste') return pasteMenu.hidden ? openPasteMenu() : closePasteMenu();
     if (cmd === 'undo') return undo();
@@ -1573,6 +1615,7 @@
     if (!state.sel) return;
     const { beat, string } = state.sel;
     if (ctrl && (e.key === 'c' || e.key === 'C') && !String(window.getSelection())) { e.preventDefault(); copySelection(); return; }
+    if (ctrl && (e.key === 'x' || e.key === 'X')) { e.preventDefault(); cutSelection(); return; }
     if (ctrl && (e.key === 'v' || e.key === 'V')) { e.preventDefault(); openPasteMenu(); return; }
     if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();

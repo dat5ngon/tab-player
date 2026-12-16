@@ -14,12 +14,12 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
 - **Edit** (toggle Edit or press `E`): click a note or beat in the tab, then:
   - click the fretboard to put a note on that string and fret; click the same note again (or right-click) to remove it
   - type a fret number (`0`-`24`), `Delete` removes the note; on phones and touch screens with the fretboard turned off, a 0-24 fret pad replaces typing
-  - the edit bar has buttons for every action (previous/next beat, Remove note, Longer/Shorter, insert/delete beat, add bar, copy/paste, undo/redo)
+  - the edit bar has buttons for every action (previous/next beat, Remove note, Longer/Shorter, insert/delete beat, add bar, copy/cut/paste, undo/redo)
   - the arrow keys always move the selection (beats and strings), also after clicking the fretboard
   - `Up`/`Down` change string, `Left`/`Right` move between beats
   - `+`/`-` shorter/longer note, `Insert` adds a rest after the beat, `Ctrl+Delete` deletes the beat, Add bar appends a bar
   - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo; `?` (or Shortcuts) lists every shortcut
-  - **Copy and paste**: select beats by dragging across the tab, Shift+click or `Shift+Left/Right` (on a phone: tap Copy, then the last beat), then `Ctrl+C` or Copy. Paste (`Ctrl+V`) asks where: **Insert here** (before the selected beat, in its bar), **As new bars** (one new bar per copied bar, after this bar) or **Overwrite** (replaces the beats from the selected one on, continuing into the next bars). The copy stays until you copy again, so you can paste it several times or into another file
+  - **Copy, cut and paste**: select beats by dragging across the tab, Shift+click or `Shift+Left/Right` (on a phone: tap Copy or Cut, then the last beat), then `Ctrl+C` / Copy or `Ctrl+X` / Cut. Cut takes the beats out and completes the bars with rests. Paste (`Ctrl+V`) asks where: **Insert here** (before the selected beat, in its bar), **As new bars** (one new bar per copied bar, after this bar) or **Overwrite** (replaces the beats from the selected one on, continuing into the next bars). The copy stays until you copy again, so you can paste it several times or into another file
   - a bar left short by an edit (a shorter note, a deleted beat) is filled up with rests at its end; one Undo removes both. Pickup bars are left alone
   - in edit mode, notes and rests that run past the end of their bar are drawn red so you can fix them (the color is not saved in the file)
   - a small pill next to the bar being edited shows its length in beats, e.g. `3½ / 4` (green full, amber short, red too long); the edit bar says how much is missing or extra

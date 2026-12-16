@@ -127,6 +127,7 @@
         <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)" aria-label="Delete beat"><span class="lbl">Delete beat</span><span class="sym" aria-hidden="true">&minus;&#9833;</span></button>
         <button class="btn small" data-cmd="addbar" title="Add a bar at the end" aria-label="Add bar"><span class="lbl">Add bar</span><span class="sym" aria-hidden="true">+&#8214;</span></button>
         <button class="btn small toggle-btn" data-cmd="copy" title="Copy the selected beats (Ctrl+C). Select several by dragging across the tab or Shift+click, or tap Copy, then the last beat." aria-label="Copy" aria-pressed="false"><span class="lbl">Copy</span><span class="sym" aria-hidden="true">&#10064;</span></button>
+        <button class="btn small toggle-btn" data-cmd="cut" title="Cut the selected beats (Ctrl+X): copy them and take them out" aria-label="Cut" aria-pressed="false"><span class="lbl">Cut</span><span class="sym" aria-hidden="true">&#9986;&#xFE0E;</span></button>
         <button class="btn small" data-cmd="paste" id="btnPaste" title="Paste at the selected beat (Ctrl+V)" aria-label="Paste" aria-haspopup="menu" aria-expanded="false" aria-controls="pasteMenu" disabled><span class="lbl">Paste</span><span class="sym" aria-hidden="true">&#128203;</span></button>
         <button class="btn small" data-cmd="undo" id="btnUndo" title="Undo (Ctrl+Z)" disabled aria-label="Undo"><span class="lbl">Undo</span><span class="sym" aria-hidden="true">&#8634;</span></button>
         <button class="btn small" data-cmd="redo" id="btnRedo" title="Redo (Ctrl+Y)" disabled aria-label="Redo"><span class="lbl">Redo</span><span class="sym" aria-hidden="true">&#8635;</span></button>
@@ -209,7 +210,8 @@
           <dt>Ctrl+Delete</dt><dd>Delete the beat</dd>
           <dt>Enter</dt><dd>Play the beat</dd>
           <dt>Shift+Left / Right</dt><dd>Select several beats (or drag, or Shift+click)</dd>
-          <dt>Ctrl+C / Ctrl+V</dt><dd>Copy / paste (insert, new bars or overwrite)</dd>
+          <dt>Ctrl+C / Ctrl+X</dt><dd>Copy / cut the selected beats</dd>
+          <dt>Ctrl+V</dt><dd>Paste (insert, new bars or overwrite)</dd>
           <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Stop editing</dd>
         </dl>
