@@ -1,6 +1,6 @@
 // Cache-first app shell. A new version installs next to the old one and waits until the page
 // asks it to take over (the "Reload" button in the update bar). Bump CACHE_NAME with every change to a cached file.
-const CACHE_NAME = 'tab-player-v14';
+const CACHE_NAME = 'tab-player-v15';
 const SHELL = [
   './',
   'index.html',

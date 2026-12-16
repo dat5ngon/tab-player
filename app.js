@@ -602,10 +602,28 @@
       if (staff && staff.bars.length) selectBeat(staff.bars[0].voices[0].beats[0], staff.tuning.length);
     }
     if (on && !isStringed(currentStaff()) && state.score) setStatus('Editing works on guitar and bass tracks only.');
-    if (state.score && updateOverflowMarks()) api.render();
+    const spacingChanged = applyEditSpacing(on);
+    const marksChanged = updateOverflowMarks();
+    if (state.score && (spacingChanged || marksChanged)) api.render();
     updateFretboard();
     drawSelection();
     updateEditInfo();
+  }
+
+  // In edit mode each row of music gets extra space below it, so the bar length pill always has a
+  // free spot under the bar; leaving edit mode restores the file's own spacing.
+  const EDIT_ROW_SPACE = 20;
+  let baseSpacing = null;
+  function applyEditSpacing(on) {
+    const d = api.settings.display;
+    if (!baseSpacing) baseSpacing = { rows: d.systemPaddingBottom, last: d.lastSystemPaddingBottom };
+    const rows = baseSpacing.rows + (on ? EDIT_ROW_SPACE : 0);
+    const last = baseSpacing.last + (on ? EDIT_ROW_SPACE : 0);
+    if (d.systemPaddingBottom === rows && d.lastSystemPaddingBottom === last) return false;
+    d.systemPaddingBottom = rows;
+    d.lastSystemPaddingBottom = last;
+    api.updateSettings();
+    return true;
   }
 
   function selectBeat(beat, string, scroll) {
@@ -1091,8 +1109,8 @@
     const w = badge.offsetWidth, h = badge.offsetHeight;
     const host = $('alphaTab');
     const maxY = host.offsetHeight - h - 1;
-    const right = vis.x + vis.w - w - 2, left = vis.x + 2;
-    const below = vis.y + vis.h + 2, above = vis.y - h - 2;
+    const right = vis.x + vis.w - w - 1, left = vis.x + 1;
+    const below = vis.y + vis.h + 1, above = vis.y - h - 1;
     const spots = [[right, below], [left, below], [right, above], [left, above]];
     const items = drawnItemsNear(host, vis.x, vis.y - h - 4, vis.w, vis.h + 2 * h + 8);
     // music symbols: alphaTab's own extents of every bar (their font boxes are far taller than the glyphs)
@@ -1101,7 +1119,7 @@
     }
     for (const [x, y] of spots) {
       if (y < 0 || y > maxY || x < 0) continue;
-      const hit = items.some((q) => q.x < x + w + 2 && q.x + q.w > x - 2 && q.y < y + h + 2 && q.y + q.h > y - 2);
+      const hit = items.some((q) => q.x < x + w + 1 && q.x + q.w > x - 1 && q.y < y + h + 1 && q.y + q.h > y - 1);
       if (hit) continue;
       badge.style.left = x + 'px';
       badge.style.top = y + 'px';
