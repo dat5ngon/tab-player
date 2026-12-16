@@ -642,9 +642,44 @@
       if (!state.playing) { state.activeBeats = [beat]; updateFretboard(); }
       return;
     }
-    const keep = state.sel && state.sel.beat === beat ? state.sel.string : (state.sel ? state.sel.string : beat.voice.bar.staff.tuning.length);
+    // a tap near (not exactly on) a note only reports the beat: take the beat's note closest to the tap
+    const near = nearestNote(beat, lastPointer);
+    const keep = near ? near.string
+      : state.sel && state.sel.beat === beat ? state.sel.string : (state.sel ? state.sel.string : beat.voice.bar.staff.tuning.length);
     selectBeat(beat, keep);
   });
+
+  // where the last press in the score was (client coordinates), for nearestNote
+  let lastPointer = null;
+  viewport.addEventListener('pointerdown', (e) => { lastPointer = { x: e.clientX, y: e.clientY }; }, true);
+
+  function nearestNote(beat, pt) {
+    if (!pt || !beat.notes.length || !api.boundsLookup) return null;
+    const bb = api.boundsLookup.findBeat(beat);
+    if (!bb || !bb.notes || !bb.notes.length) return null;
+    const host = $('alphaTab').getBoundingClientRect();
+    let best = null, bestD = Infinity;
+    for (const nb of bb.notes) {
+      if (nb.note.beat !== beat) continue;
+      const h = nb.noteHeadBounds;
+      const d = Math.abs(host.top + h.y + h.h / 2 - pt.y);
+      if (d < bestD) { bestD = d; best = nb.note; }
+    }
+    return best;
+  }
+
+  // the note Remove/Delete acts on: the one on the selected string, or the beat's only note
+  function noteToRemove(beat, string) {
+    return noteOn(beat, string) || (beat.notes.length === 1 ? beat.notes[0] : null);
+  }
+
+  function removeSelectedNote() {
+    if (!state.sel) return;
+    const n = noteToRemove(state.sel.beat, state.sel.string);
+    if (!n) { setStatus('There is no note to remove on this beat.'); return; }
+    state.sel.string = n.string;
+    exec(opSetFret(state.sel.beat, n.string, null));
+  }
 
   api.noteMouseDown.on((note) => {
     if (!state.editing) return;
@@ -974,7 +1009,7 @@
     const beat = state.sel.beat;
     if (cmd === 'prev') { if (beat.previousBeat) selectBeat(beat.previousBeat, state.sel.string, true); }
     else if (cmd === 'next') { if (beat.nextBeat) selectBeat(beat.nextBeat, state.sel.string, true); }
-    else if (cmd === 'delnote') exec(opSetFret(beat, state.sel.string, null));
+    else if (cmd === 'delnote') removeSelectedNote();
     else if (cmd === 'dur+') exec(opDuration(beat, true));
     else if (cmd === 'dur-') exec(opDuration(beat, false));
     else if (cmd === 'insert') exec(opInsertBeat(beat));
@@ -1189,7 +1224,7 @@
       case 'Delete':
       case 'Backspace':
         e.preventDefault();
-        if (ctrl) command('delbeat'); else exec(opSetFret(beat, string, null));
+        if (ctrl) command('delbeat'); else removeSelectedNote();
         break;
       case 'Insert': e.preventDefault(); command('insert'); break;
       case '+': case '=': e.preventDefault(); command('dur+'); break;
