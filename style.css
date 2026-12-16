@@ -248,21 +248,29 @@ body.rail .toolbar .edit-actions .btn { flex: 1 1 0; min-width: 22px; padding: 4
 .fb-hover text { fill: #fff; }
 .fb-editable .fb-svg { cursor: pointer; }
 .fretpanel:not(:has(.fb-editable)) .fb-hover { display: none !important; }
-/* compact fretboard: string names and fret numbers as buttons */
-.fret-scroll:has(.fb-grid) { overflow-x: auto; scrollbar-width: thin; }
-.fb-grid { display: grid; gap: 2px; align-items: stretch; padding: 2px 0 4px; }
-.fb-glabel { font-size: 12px; font-weight: 700; color: var(--muted); padding: 0 6px 0 2px; display: grid; place-items: center; border-radius: 4px; position: sticky; left: 0; z-index: 1; background: var(--panel); }
-.fb-glabel-cur { color: var(--accent); background: linear-gradient(rgba(242, 165, 65, 0.16), rgba(242, 165, 65, 0.16)), var(--panel); }
-.fb-cell { height: 22px; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; cursor: default; }
-.fb-cell-open { border-right-width: 3px; border-right-color: #efe6d2; }
-.fb-cell-inlay { color: var(--text); }
-.fb-row-cur { background: #3a3122; }
-.fb-editable .fb-cell { cursor: pointer; }
-.fb-editable .fb-cell:hover { border-color: var(--accent); color: var(--text); }
-.fb-c-play { background: var(--play); color: #04222f; border-color: var(--play); font-weight: 700; }
-.fb-c-beat { background: #f4f1ea; color: #222; border-color: #f4f1ea; font-weight: 700; }
-.fb-c-sel { background: var(--accent); color: var(--accent-text); border-color: #fff; font-weight: 700; }
-@media (max-width: 700px), (max-height: 500px) { .fb-cell { height: 19px; font-size: 10px; } }
+/* compact fretboard (editing only): a box of string buttons and a box of fret buttons */
+.fb-compact { display: flex; gap: 12px; align-items: stretch; padding: 4px 0 6px; }
+.fb-strings, .fb-frets { display: grid; gap: 4px; }
+.fb-strings { flex: 0 0 auto; width: min(320px, 34%); }
+.fb-frets { flex: 1 1 auto; grid-template-columns: repeat(25, minmax(0, 1fr)); }
+.fb-sbtn, .fb-fbtn { min-width: 0; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font-variant-numeric: tabular-nums; cursor: pointer; }
+.fb-sbtn { display: grid; grid-template-rows: auto auto; place-content: center; line-height: 1.05; }
+.fb-sname { font-weight: 700; font-size: 14px; }
+.fb-sfret { font-size: 11px; min-height: 11px; }
+.fb-fbtn { font-size: 13px; }
+.fb-inlayf { font-weight: 700; }
+.fb-sbtn:hover, .fb-fbtn:hover { border-color: var(--accent); }
+.fb-has { background: rgba(242, 165, 65, 0.28); border-color: rgba(242, 165, 65, 0.55); }
+.fb-on { background: var(--accent); color: var(--accent-text); border-color: #fff; }
+body:not(.editing) #compactFret { display: none; }
+@media (max-width: 700px) {
+  .fb-compact { flex-direction: column; gap: 6px; }
+  .fb-strings { width: auto; }
+  .fb-frets { grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 3px; }
+  .fb-sbtn { height: 34px; }
+  .fb-fbtn { height: 28px; font-size: 12px; }
+}
+@media (max-height: 500px) { .fb-sbtn, .fb-fbtn { height: 26px; } .fb-sfret { display: none; } }
 
 /* player */
 .player {

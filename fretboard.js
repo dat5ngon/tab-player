@@ -1,4 +1,4 @@
-// SVG fretboard, or in compact mode a grid of buttons (a row per string, a button per fret number).
+// SVG fretboard, or in compact mode (editing only) a box of string buttons and a box of fret buttons.
 // Strings use alphaTab numbering: 1 = lowest string, drawn at the bottom like tablature.
 (function () {
   'use strict';
@@ -26,6 +26,7 @@
       this.host = host;
       this.frets = (opts && opts.frets) || 24;
       this.onPick = (opts && opts.onPick) || null;
+      this.onString = (opts && opts.onString) || null; // compact mode: a string button was pressed
       this.scroller = (opts && opts.scroller) || host.parentElement;
       this.tuning = [64, 59, 55, 50, 45, 40]; // alphaTab order: highest string first
       this.capo = 0;
@@ -81,6 +82,7 @@
     }
 
     setCompact(on) {
+      if (this.compact === !!on) return;
       this.compact = !!on;
       this.build();
     }
@@ -124,7 +126,7 @@
       this.fretW = this.calcFretW();
       this.host.innerHTML = '';
       this.svg = null;
-      this.grid = null;
+      this.boxes = null;
       if (!this.strings) {
         this.host.innerHTML = '<p class="fb-empty">This track has no strings (drums or a pitched instrument).</p>';
         return;
@@ -204,52 +206,62 @@
       return s === n && n > 1 && nameOf(s) === nameOf(1) ? nameOf(s).toLowerCase() : nameOf(s);
     }
 
-    // Compact mode: the string names and fret numbers as buttons, high string on top. The buttons
-    // never take keyboard focus, like the drawn board (the arrow keys stay with the selection).
+    // Compact mode: a box of string buttons (high string first) and a box of fret buttons 0..frets.
+    // A string button picks the string; a fret button sets that fret on it (again: removes the note).
+    // The buttons never take keyboard focus, like the drawn board (the arrows stay with the selection).
     buildCompact() {
-      const grid = document.createElement('div');
-      grid.className = 'fb-grid';
-      grid.setAttribute('role', 'group');
-      grid.setAttribute('aria-label', 'Fretboard (compact)');
-      grid.style.gridTemplateColumns = `auto repeat(${this.frets + 1}, minmax(22px, 1fr))`;
-      this.cells = {};
-      this.labels = {};
+      const wrap = document.createElement('div');
+      wrap.className = 'fb-compact';
+      const sbox = document.createElement('div');
+      sbox.className = 'fb-strings';
+      sbox.setAttribute('role', 'group');
+      sbox.setAttribute('aria-label', 'Strings');
+      sbox.style.gridTemplateColumns = `repeat(${this.strings}, 1fr)`;
+      const fbox = document.createElement('div');
+      fbox.className = 'fb-frets';
+      fbox.setAttribute('role', 'group');
+      fbox.setAttribute('aria-label', 'Frets');
+      this.sbtns = {};
+      this.fbtns = [];
       for (let s = this.strings; s >= 1; s--) {
-        const label = document.createElement('span');
-        label.className = 'fb-glabel';
-        label.textContent = this.stringName(s);
-        grid.appendChild(label);
-        this.labels[s] = label;
-        this.cells[s] = [];
-        for (let f = 0; f <= this.frets; f++) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'fb-cell' + (INLAYS.includes(f) || DOUBLE_INLAYS.includes(f) ? ' fb-cell-inlay' : '') + (f === 0 ? ' fb-cell-open' : '');
-          b.tabIndex = -1;
-          b.textContent = f;
-          b.dataset.s = s;
-          b.dataset.f = f;
-          b.title = this.describe(s, f);
-          b.setAttribute('aria-label', this.describe(s, f));
-          grid.appendChild(b);
-          this.cells[s].push(b);
-        }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'fb-sbtn';
+        b.tabIndex = -1;
+        b.dataset.s = s;
+        b.innerHTML = '<span class="fb-sname"></span><span class="fb-sfret"></span>';
+        b.firstChild.textContent = this.stringName(s);
+        b.setAttribute('aria-label', 'String ' + (this.strings - s + 1) + ' (' + this.stringName(s) + ')');
+        sbox.appendChild(b);
+        this.sbtns[s] = b;
       }
-      const pos = (e) => {
-        const b = e.target.closest('.fb-cell');
-        return b ? { string: +b.dataset.s, fret: +b.dataset.f } : null;
+      for (let f = 0; f <= this.frets; f++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'fb-fbtn' + (INLAYS.includes(f) || DOUBLE_INLAYS.includes(f) ? ' fb-inlayf' : '');
+        b.tabIndex = -1;
+        b.dataset.f = f;
+        b.textContent = f;
+        b.setAttribute('aria-label', 'Fret ' + f);
+        fbox.appendChild(b);
+        this.fbtns.push(b);
+      }
+      wrap.addEventListener('mousedown', (e) => e.preventDefault());
+      sbox.addEventListener('click', (e) => {
+        const b = e.target.closest('.fb-sbtn');
+        if (b && this.onString) this.onString(+b.dataset.s);
+      });
+      const pick = (e, remove) => {
+        const b = e.target.closest('.fb-fbtn');
+        if (!b || !this.onPick || !this.cursorString) return false;
+        this.onPick(this.cursorString, +b.dataset.f, e, remove);
+        return true;
       };
-      grid.addEventListener('mousedown', (e) => e.preventDefault());
-      grid.addEventListener('click', (e) => {
-        const p = pos(e);
-        if (p && this.onPick) this.onPick(p.string, p.fret, e, false);
-      });
-      grid.addEventListener('contextmenu', (e) => {
-        const p = pos(e);
-        if (p && this.onPick && this.editable) { e.preventDefault(); this.onPick(p.string, p.fret, e, true); }
-      });
-      this.host.appendChild(grid);
-      this.grid = grid;
+      fbox.addEventListener('click', (e) => pick(e, false));
+      fbox.addEventListener('contextmenu', (e) => { if (this.editable && pick(e, true)) e.preventDefault(); });
+      wrap.append(sbox, fbox);
+      this.host.appendChild(wrap);
+      this.boxes = wrap;
       this.drawMarks();
     }
 
@@ -285,15 +297,7 @@
 
     // on narrow screens keep the notes being shown inside the visible part of the board
     revealMarks() {
-      if (this.grid && this.marks.length) {
-        const sc = this.scroller.getBoundingClientRect();
-        const xs = this.marks.filter((m) => this.cells[m.string]).map((m) => {
-          const r = this.cells[m.string][Math.min(m.fret, this.frets)].getBoundingClientRect();
-          return r.left + r.width / 2 - sc.left + this.scroller.scrollLeft;
-        });
-        if (xs.length) this.scrollToX(Math.min(...xs), Math.max(...xs));
-        return;
-      }
+      if (this.boxes) return; // everything is in view
       if (!this.svg || !this.marks.length) return;
       const xs = this.marks.map((m) => this.fretX(Math.min(m.fret, this.frets)));
       this.scrollToX(Math.min(...xs), Math.max(...xs));
@@ -310,22 +314,21 @@
     }
 
     drawMarks() {
-      if (this.grid) {
-        for (const s in this.cells) {
-          this.labels[s].classList.toggle('fb-glabel-cur', +s === this.cursorString);
-          for (const b of this.cells[s]) {
-            b.className = b.className.replace(/ fb-c-\w+| fb-row-cur/g, '');
-            if (+s === this.cursorString) b.className += ' fb-row-cur';
-            b.textContent = b.dataset.f;
-          }
+      if (this.boxes) {
+        // focused string: full color; other strings sounding on this beat: lighter
+        const onString = {};
+        for (const m of this.marks) onString[m.string] = m;
+        for (const k in this.sbtns) {
+          const b = this.sbtns[k], m = onString[k], focused = +k === this.cursorString;
+          b.classList.toggle('fb-on', focused);
+          b.classList.toggle('fb-has', !focused && !!m);
+          b.lastChild.textContent = m ? (m.dead ? 'x' : m.fret) : '';
         }
-        for (const m of this.marks) {
-          const row = this.cells[m.string];
-          if (!row) continue;
-          const b = row[Math.min(m.fret, this.frets)];
-          b.className += ' fb-c-' + (m.kind || 'play');
-          if (m.dead) b.textContent = 'x';
-        }
+        const cur = onString[this.cursorString];
+        this.fbtns.forEach((b, f) => {
+          b.classList.toggle('fb-on', !!cur && cur.fret === f);
+          b.classList.toggle('fb-has', this.marks.some((m) => m !== cur && m.fret === f));
+        });
         return;
       }
       if (!this.svg) return;

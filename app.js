@@ -52,7 +52,13 @@
     },
   });
 
-  const fretboard = new window.Fretboard($('fretboard'), { frets: MAX_FRET, onPick: onFretPick, scroller: $('fretScroll') });
+  const fretboard = new window.Fretboard($('fretboard'), {
+    frets: MAX_FRET,
+    onPick: onFretPick,
+    // compact mode: a string button moves the selection to that string
+    onString: (s) => { if (state.editing && state.sel) selectBeat(state.sel.beat, s); },
+    scroller: $('fretScroll'),
+  });
 
   // ---------- helpers ----------
 
@@ -383,6 +389,7 @@
     const staff = currentStaff();
     fretboard.setTuning(isStringed(staff) ? staff.tuning : [], staff ? staff.capo : 0);
     fretboard.setEditable(state.editing && isStringed(staff));
+    applyCompact();
     if (state.editing && !isStringed(staff)) setStatus('Editing works on guitar and bass tracks only.');
     updateFretboard();
     updateEditInfo();
@@ -575,17 +582,18 @@
     $('fretPanel').hidden = !on;
     document.body.classList.toggle('fret-shown', on);
   });
-  // compact fretboard (buttons only), remembered between visits
+  // Compact fretboard (editing only): string buttons plus fret buttons instead of the drawn board,
+  // remembered between visits; outside edit mode the drawn board shows
   const COMPACT_KEY = 'tabPlayerFretCompact';
+  function applyCompact() {
+    fretboard.setCompact($('compactFret').getAttribute('aria-pressed') === 'true' && state.editing && isStringed(currentStaff()));
+  }
   bindToggle('compactFret', (on) => {
     if (on) localStorage.setItem(COMPACT_KEY, '1'); else localStorage.removeItem(COMPACT_KEY);
-    fretboard.setCompact(on);
+    applyCompact();
     updateFretboard();
   });
-  if (localStorage.getItem(COMPACT_KEY)) {
-    $('compactFret').setAttribute('aria-pressed', 'true');
-    fretboard.setCompact(true);
-  }
+  if (localStorage.getItem(COMPACT_KEY)) $('compactFret').setAttribute('aria-pressed', 'true');
 
   // ---------- portrait phone layout ----------
   // On portrait phones the player becomes a vertical rail right of the score, and the toolbar (Edit,
@@ -707,6 +715,7 @@
     if (on && !localStorage.getItem('tabPlayerEditHint')) $('editHint').hidden = false;
     document.body.classList.toggle('editing', on);
     fretboard.setEditable(on && isStringed(currentStaff()));
+    applyCompact();
     if (on && state.score && !state.sel) {
       const staff = currentStaff();
       if (staff && staff.bars.length) selectBeat(staff.bars[0].voices[0].beats[0], staff.tuning.length);
