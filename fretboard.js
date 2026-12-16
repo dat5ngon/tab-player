@@ -178,8 +178,12 @@
 
       svg.addEventListener('pointermove', (e) => this.onMove(e));
       svg.addEventListener('pointerleave', () => { this.hover.style.display = 'none'; });
+      // a mouse click or tap must not keep focus here, so the arrow keys go on moving the
+      // selection between beats and strings; arrow keys move on the board only after Tab
+      svg.addEventListener('mousedown', (e) => e.preventDefault());
       svg.addEventListener('click', (e) => {
         this.hover.style.display = 'none';
+        if (document.activeElement === svg && !svg.matches(':focus-visible')) svg.blur();
         const pos = this.posFromEvent(e);
         if (pos && this.onPick) this.onPick(pos.string, pos.fret, e, false);
       });
