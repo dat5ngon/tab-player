@@ -539,6 +539,8 @@
   api.playerStateChanged.on((e) => {
     state.playing = e.state === 1;
     quietScroll();
+    document.body.classList.toggle('playing', state.playing);
+    if (state.playing) for (const m of [pasteMenu, bendMenu, slideMenu, copyScope, cutScope]) m.close();
     $('playIcon').innerHTML = state.playing ? '&#10074;&#10074;' : '&#9654;';
     $('btnPlay').setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
     if (!state.playing) updateFretboard();
@@ -688,8 +690,7 @@
   }
 
   function onFretPick(string, fret, e, remove) {
-    if (!state.editing || !state.sel) return;
-    if (state.playing) api.pause();
+    if (!state.editing || !state.sel || busy()) return;
     state.sel.string = string;
     // clicking the note that is already there removes it (the touch way to delete)
     const existing = noteOn(state.sel.beat, string);
@@ -837,8 +838,16 @@
   });
 
   // An op is { do(), undo(), select? } and changes the model in place.
+  // The score cannot change while playing (each edit reloads the midi, which stopped playback by
+  // surprise): edit buttons look disabled and every edit path shows this instead. Copy still works.
+  function busy() {
+    if (!state.playing) return false;
+    setStatus('Pause playback to edit.');
+    return true;
+  }
+
   function exec(op) {
-    if (!op) return;
+    if (!op || busy()) return;
     if (state.range && state.range.from !== state.range.to) clearRange(); // its beats may move
     endCopyMode();
     const target = (op.selectAfter && op.selectAfter.beat) || (state.sel && state.sel.beat);
@@ -891,6 +900,7 @@
   }
 
   function undo() {
+    if (busy()) return;
     const op = state.undo.pop();
     if (!op) return;
     op.undo();
@@ -899,6 +909,7 @@
   }
 
   function redo() {
+    if (busy()) return;
     const op = state.redo.pop();
     if (!op) return;
     op.do();
@@ -997,7 +1008,8 @@
   };
 
   function previewNote() {
-    if (!state.sel || !api.isReadyForPlayback) return;
+    // playNote would stop the song, and while playing nothing was edited
+    if (!state.sel || !api.isReadyForPlayback || state.playing) return;
     const n = noteOn(state.sel.beat, state.sel.string);
     // the midi is regenerated after an edit; play once it is in
     if (n) setTimeout(() => { try { api.playNote(n); } catch (e) { /* preview only */ } }, 60);
@@ -1397,7 +1409,7 @@
 
   // Cut: copy, then take the beats out of their bars; bars left short are completed with rests
   function cutSelection(all) {
-    if (!state.sel || !isStringed(currentStaff())) return;
+    if (!state.sel || !isStringed(currentStaff()) || busy()) return;
     const r = copySelection(all, true);
     if (!r) return;
     exec(opCutBeats(r.parts.flatMap((p) => p.voices.flatMap((v) => v.beats)), r.shown));
@@ -1784,6 +1796,7 @@
   const cutScope = popupMenu($('cutMenu'), document.querySelector('[data-cmd="cut"]'), { t: 'one', a: 'all' }, pickScope);
   function openPasteMenu() {
     if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
+    if (busy()) return;
     const many = state.range && state.range.from !== state.range.to;
     $('pasteMenu').querySelector('[data-paste="insert"] span').textContent = many ? 'In place of the selected beats (I)' : 'Before the selected beat, in its bar (I)';
     pasteMenu.open();
@@ -1873,6 +1886,7 @@
     });
   $('bendMenu').querySelectorAll('[data-bend]').forEach((b) => { b.dataset.pick = b.dataset.bend; b.setAttribute('role', 'menuitemradio'); });
   function openBendMenu() {
+    if (busy()) return;
     const n = effectNote('bend');
     if (!n) return;
     const k = bendKind(n);
@@ -1935,6 +1949,7 @@
     });
   $('slideMenu').querySelectorAll('[data-slide]').forEach((b) => { b.dataset.pick = b.dataset.slide; b.setAttribute('role', 'menuitemradio'); });
   function openSlideMenu() {
+    if (busy()) return;
     const n = effectNote('slide');
     if (!n) return;
     const kinds = slideKinds(n);
@@ -1957,6 +1972,7 @@
   function command(cmd) {
     if (!state.score) return;
     if (cmd === 'copy') return copyButton(false);
+    if (busy()) return;
     if (cmd === 'cut') return copyButton(true);
     endCopyMode();
     if (cmd === 'paste') return $('pasteMenu').hidden ? openPasteMenu() : pasteMenu.close();
