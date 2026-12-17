@@ -119,6 +119,7 @@
     <div class="edit-row">
       <div class="info-row">
         <span class="edit-info" id="editInfo" aria-live="polite">Click a note or beat in the tab</span>
+        <span class="edit-status" id="editStatus" role="status" aria-live="polite" hidden></span>
         <button class="info-btn" data-cmd="addbar" title="Add a bar at the end">+ Bar</button>
       </div>
       <div class="edit-actions">
@@ -198,6 +199,15 @@
     <button role="menuitem" data-paste="overwrite"><b>Overwrite</b><span>Replace the beats from the selected one on (O)</span></button>
   </div>
 
+  <div class="menu paste-menu" id="copyMenu" role="menu" aria-label="Copy" hidden>
+    <button role="menuitem" data-pick="one"><b>This track</b><span>Only the track shown (T)</span></button>
+    <button role="menuitem" data-pick="all"><b>All tracks</b><span>Every track, the same stretch of time (A)</span></button>
+  </div>
+  <div class="menu paste-menu" id="cutMenu" role="menu" aria-label="Cut" hidden>
+    <button role="menuitem" data-pick="one"><b>This track</b><span>Only the track shown (T)</span></button>
+    <button role="menuitem" data-pick="all"><b>All tracks</b><span>Every track, the same stretch of time (A)</span></button>
+  </div>
+
   <div class="drop" id="drop" hidden>Drop to open</div>
 
   <dialog id="linkDialog" aria-labelledby="linkTitle">
@@ -237,7 +247,7 @@
           <dt>Ctrl+Delete</dt><dd>Delete the beat</dd>
           <dt>Enter</dt><dd>Play the beat</dd>
           <dt>Shift+Left / Right</dt><dd>Select several beats (or drag, or Shift+click)</dd>
-          <dt>Ctrl+C / Ctrl+X</dt><dd>Copy / cut the selected beats (plus the tracks marked C in the mixer)</dd>
+          <dt>Ctrl+C / Ctrl+X</dt><dd>Copy / cut the selected beats in the track shown</dd>
           <dt>Ctrl+Shift+C / X</dt><dd>Copy / cut in all tracks</dd>
           <dt>Ctrl+V</dt><dd>Paste (insert, new bars or overwrite)</dd>
           <dt>B</dt><dd>Bend the selected note: half or full, with bend, release, pre-bend</dd>

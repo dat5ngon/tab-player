@@ -185,13 +185,13 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .lib-open:hover .lib-name { color: var(--accent); }
 .lib-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-meta { font-size: 12px; color: var(--muted); }
-.mix-list li { display: grid; grid-template-columns: 1fr auto auto auto 80px; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.mix-list li { display: grid; grid-template-columns: 1fr auto auto 80px; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .mix-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .mix-sound { grid-column: 1 / -1; width: 100%; font-size: 13px; padding: 4px 6px; }
 .mix-kit { color: var(--muted); padding: 0; }
 .mix-list input[type="range"] { width: 80px; accent-color: var(--accent); }
 @media (max-width: 700px) {
-  .mix-list li { grid-template-columns: minmax(0, 1fr) auto auto auto 52px; gap: 4px; }
+  .mix-list li { grid-template-columns: minmax(0, 1fr) auto auto 52px; gap: 4px; }
   .mix-list input[type="range"] { width: 52px; }
   .mix-list .btn.small { padding: 4px 7px; }
 }
@@ -208,6 +208,10 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 }
 .info-row { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; }
 .edit-info { font-size: 13px; flex: 1; }
+/* guide and error messages while editing, in place of the beat info; may wrap to a second line */
+.edit-status { font-size: 13px; flex: 1; min-width: 0; color: var(--muted); }
+.edit-status.error { color: var(--danger); }
+body.editing .toolbar .status { display: none; }
 /* small text button in the info row, styled like the info text */
 .info-btn { flex-shrink: 0; font: inherit; font-size: 13px; color: var(--muted); background: none; border: 1px solid #5a4422; border-radius: 999px; padding: 1px 9px; cursor: pointer; }
 .info-btn:hover, .info-btn:focus-visible { color: var(--text); border-color: var(--accent); }
@@ -505,7 +509,9 @@ body.rail .toolbar .edit-actions {
   padding-bottom: 2px;
 }
 body:not(.editing) .toolbar .edit-actions { display: none; }
-body.rail .toolbar select { flex: 1 1 auto; min-width: 0; padding: 3px 4px; }
+body.rail .toolbar select { flex: 0 1 auto; min-width: 0; padding: 3px 4px; }
+/* the track name gives way first, so view and zoom stay whole on one row */
+body.rail .toolbar #trackSelect { flex: 1 1 0; }
 body.rail .toolbar .status { flex: 1 0 100%; margin: 0; font-size: 12px; white-space: normal; }
 body.rail .drawer.right { order: 2; }
 body.rail .edit-row { flex-direction: column; align-items: stretch; }

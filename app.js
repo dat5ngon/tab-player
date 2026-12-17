@@ -21,7 +21,7 @@
     range: null,      // { from, to } beats for Copy (drag, Shift+click, Shift+arrows)
     copyFrom: null,   // first beat while the Copy or Cut button waits for a tap on the last one
     copyCut: false,   // that wait is for Cut
-    copyTracks: new Set(), // other tracks Copy and Cut also take (C in the mixer)
+    copyAll: false,   // that wait copies every track (picked in the Copy or Cut menu)
     pasteReport: null,
     clip: null,       // copied beats as plain data, kept across files: { groups: [{ num, den, beats }] }
     undo: [],
@@ -63,13 +63,23 @@
   // ---------- helpers ----------
 
   // Shown in the toolbar, or on the start screen while no song is open. Errors are not told by color alone.
+  // While editing, the message takes the place of the beat info until the selection moves (statusSel).
+  let statusSel = null;
   function setStatus(text, isError) {
     const msg = text && isError && !/^Error:/.test(text) ? 'Error: ' + text : (text || '');
-    for (const id of ['status', 'emptyStatus']) {
+    for (const id of ['status', 'emptyStatus', 'editStatus']) {
       const s = $(id);
       s.textContent = msg;
       s.classList.toggle('error', !!isError);
     }
+    statusSel = msg && state.editing ? { ...(state.sel || {}) } : null;
+    showEditStatus(!!statusSel);
+  }
+
+  function showEditStatus(on) {
+    $('editStatus').hidden = !on;
+    $('editInfo').hidden = on;
+    if (!on) statusSel = null;
   }
 
   function fmtTime(ms) {
@@ -335,7 +345,6 @@
     state.sel = null;
     clearRange();
     state.copyFrom = null;
-    state.copyTracks = new Set();
     state.activeBeats = [];
     $('empty').hidden = true;
     document.body.classList.remove('no-score');
@@ -496,18 +505,7 @@
       vol.value = '1';
       vol.title = 'Volume';
       vol.oninput = () => api.changeTrackVolume([t], parseFloat(vol.value));
-      const copy = document.createElement('button');
-      copy.className = 'btn small toggle-btn';
-      copy.textContent = 'C';
-      copy.title = 'Copy and Cut take this track too (the shown track always)';
-      copy.setAttribute('aria-label', 'Copy and cut ' + (t.name || 'track ' + (t.index + 1)) + ' too');
-      copy.setAttribute('aria-pressed', String(state.copyTracks.has(t.index)));
-      copy.onclick = () => {
-        const on = !state.copyTracks.has(t.index);
-        if (on) state.copyTracks.add(t.index); else state.copyTracks.delete(t.index);
-        copy.setAttribute('aria-pressed', String(on));
-      };
-      li.append(name, mute, solo, copy, vol);
+      li.append(name, mute, solo, vol);
       if (t.staves.some((st) => st.isPercussion)) {
         const kit = document.createElement('span');
         kit.className = 'mix-sound mix-kit';
@@ -705,6 +703,7 @@
   // ---------- editing ----------
 
   function setEditing(on) {
+    if (!on && statusSel) setStatus('');
     state.editing = on;
     $('editToggle').setAttribute('aria-pressed', String(on));
     $('editBar').hidden = !on;
@@ -766,10 +765,11 @@
     if (state.copyFrom) {
       const from = state.copyFrom;
       const cut = state.copyCut;
+      const all = state.copyAll;
       endCopyMode();
       selectBeat(beat, keep);
       // copy or cut on release: alphaTab ends its own selection then, and must not find its beats gone
-      state.range = { from, to: beat, shift: true, pending: cut ? 'cut' : 'copy' };
+      state.range = { from, to: beat, shift: true, pending: cut ? 'cut' : 'copy', all };
       return;
     }
     // Shift+click extends the range from its start (or the selected beat); a plain press starts one
@@ -786,11 +786,11 @@
     if (!state.editing || !state.range) return;
     if (state.range.shift) {
       // alphaTab ends its own selection on the pressed beat; draw the extended range after it
-      const { from, to, pending } = state.range;
+      const { from, to, pending, all } = state.range;
       setTimeout(() => {
         setRange(from, to);
-        if (pending === 'cut') cutSelection();
-        else if (pending === 'copy') copySelection();
+        if (pending === 'cut') cutSelection(all);
+        else if (pending === 'copy') copySelection(all);
       }, 0);
     } else if (beat) state.range.to = beat;
   });
@@ -1303,6 +1303,7 @@
     if (!state.copyFrom) return;
     state.copyFrom = null;
     state.copyCut = false;
+    state.copyAll = false;
     for (const c of ['copy', 'cut']) document.querySelector(`[data-cmd="${c}"]`).setAttribute('aria-pressed', 'false');
   }
 
@@ -1310,26 +1311,44 @@
   // beat (tap the button again to take just the selected beat)
   function copyButton(cut) {
     const r = state.range;
-    if ((state.copyFrom && state.copyCut === cut) || (r && r.from !== r.to)) {
+    if (state.copyFrom && state.copyCut === cut) {
+      const all = state.copyAll;
       endCopyMode();
-      if (cut) cutSelection(); else copySelection();
+      if (cut) cutSelection(all); else copySelection(all);
       return;
     }
+    const now = r && r.from !== r.to;
+    if (!now && !state.sel) return;
+    askTracks(cut, (all) => {
+      if (now) { endCopyMode(); if (cut) cutSelection(all); else copySelection(all); return; }
+      copyMode(cut, all);
+    });
+  }
+
+  // with more than one track, the Copy and Cut buttons first ask: this track or all tracks
+  let scopeNext = null;
+  function askTracks(cut, go) {
+    if (!state.score || state.score.tracks.length < 2) { go(false); return; }
+    scopeNext = go;
+    (cut ? cutScope : copyScope).open();
+  }
+  const pickScope = (k) => { const go = scopeNext; scopeNext = null; if (go) go(k === 'all'); };
+
+  function copyMode(cut, all) {
     if (!state.sel) return;
     const from = state.copyFrom || state.sel.beat;
     endCopyMode();
     state.copyFrom = from;
     state.copyCut = cut;
+    state.copyAll = all;
     document.querySelector(`[data-cmd="${cut ? 'cut' : 'copy'}"]`).setAttribute('aria-pressed', 'true');
     setStatus(cut ? 'Tap the last beat to cut, or Cut again for this beat only.' : 'Tap the last beat to copy, or Copy again for this beat only.');
   }
 
-  // Copy and Cut take the shown track plus the tracks checked with C in the mixer (all tracks with
-  // Ctrl+Shift). In the other tracks they take the first-voice beats that start inside the time span
-  // of the shown track's range.
+  // Copy and Cut take the shown track, or every track (All tracks in their menu, or Ctrl+Shift). In the
+  // other tracks they take the first-voice beats that start inside the time span of the shown track's range.
   function copyTrackIndexes(all) {
-    const idx = all ? state.score.tracks.map((t) => t.index) : [state.trackIndex, ...state.copyTracks];
-    return [...new Set(idx)].filter((i) => state.score.tracks[i]).sort((a, b) => a - b);
+    return all ? state.score.tracks.map((t) => t.index) : [state.trackIndex];
   }
 
   const absStart = (b) => b.voice.bar.masterBar.start + b.playbackStart;
@@ -1368,7 +1387,9 @@
 
   function rangeSummary(r) {
     const bars = r.z > r.a ? ` from ${r.z - r.a + 1} bars` : '';
-    const tracks = r.parts.length > 1 ? ` in ${r.parts.length} tracks (${r.parts.map((p) => trackName(p.staff.track)).join(', ')})` : '';
+    // names only for a few tracks, so the message stays short in the beat info line
+    const names = r.parts.length <= 3 ? ` (${r.parts.map((p) => trackName(p.staff.track)).join(', ')})` : '';
+    const tracks = r.parts.length > 1 ? ` in ${r.parts.length} tracks${names}` : '';
     const voices = Math.max(...r.parts.map((p) => p.voices.length));
     return `${plural(r.shown.length, 'beat')}${bars}${tracks}${voices > 1 ? `, ${voices} voices` : ''}`;
   }
@@ -1735,6 +1756,8 @@
 
   $('pasteMenu').querySelectorAll('[data-paste]').forEach((b) => { b.dataset.pick = b.dataset.paste; });
   const pasteMenu = popupMenu($('pasteMenu'), $('btnPaste'), { i: 'insert', b: 'bars', o: 'overwrite' }, (mode) => paste(mode));
+  const copyScope = popupMenu($('copyMenu'), document.querySelector('[data-cmd="copy"]'), { t: 'one', a: 'all' }, pickScope);
+  const cutScope = popupMenu($('cutMenu'), document.querySelector('[data-cmd="cut"]'), { t: 'one', a: 'all' }, pickScope);
   function openPasteMenu() {
     if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
     pasteMenu.open();
@@ -1996,6 +2019,7 @@
 
   function updateEditInfo() {
     const info = $('editInfo');
+    if (statusSel && (!state.sel || state.sel.beat !== statusSel.beat || state.sel.string !== statusSel.string)) showEditStatus(false);
     if (!state.sel) { info.textContent = 'Click a note or beat in the tab'; $('btnHammer').setAttribute('aria-pressed', 'false'); return; }
     const { beat, string } = state.sel;
     const staff = beat.voice.bar.staff;
