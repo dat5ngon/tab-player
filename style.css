@@ -96,7 +96,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
   flex-wrap: wrap;
 }
 /* same size as the Edit and Mixer buttons */
-.toolbar select { font-size: 13px; padding: 4px 6px; }
+.toolbar select { font-size: 13px; padding: 3px 6px; }
 .status { font-size: 13px; color: var(--muted); margin-left: auto; }
 .status.error { color: var(--danger); }
 
@@ -505,7 +505,7 @@ body.rail .toolbar .edit-actions {
   padding-bottom: 2px;
 }
 body:not(.editing) .toolbar .edit-actions { display: none; }
-body.rail .toolbar select { flex: 1 1 0; min-width: 0; padding: 4px 4px; }
+body.rail .toolbar select { flex: 1 1 auto; min-width: 0; padding: 3px 4px; }
 body.rail .toolbar .status { flex: 1 0 100%; margin: 0; font-size: 12px; white-space: normal; }
 body.rail .drawer.right { order: 2; }
 body.rail .edit-row { flex-direction: column; align-items: stretch; }
