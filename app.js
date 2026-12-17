@@ -538,6 +538,7 @@
 
   api.playerStateChanged.on((e) => {
     state.playing = e.state === 1;
+    quietScroll();
     $('playIcon').innerHTML = state.playing ? '&#10074;&#10074;' : '&#9654;';
     $('btnPlay').setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
     if (!state.playing) updateFretboard();
@@ -705,6 +706,7 @@
   function setEditing(on) {
     if (!on && statusSel) setStatus('');
     state.editing = on;
+    quietScroll();
     $('editToggle').setAttribute('aria-pressed', String(on));
     $('editBar').hidden = !on;
     if (on && !localStorage.getItem('tabPlayerEditHint')) $('editHint').hidden = false;
@@ -976,7 +978,7 @@
     setDirty(true);
     updateOverflowMarks();
     // a re-render can leave the score scrolled to the top on phones; put it back once drawn
-    keepScroll = viewport.scrollTop;
+    keepScroll = { top: viewport.scrollTop, toSel: !!select };
     api.render();
     api.loadMidiForScore();
     updateFretboard();
@@ -2003,12 +2005,23 @@
 
   // ---------- selection drawing ----------
 
+  // After an edit the score stays where it was; when the edit moved the selection (e.g. Paste as new
+  // bars), it then scrolls only if the selected beat is out of view.
   let keepScroll = null;
   api.postRenderFinished.on(() => {
-    if (keepScroll !== null && state.editing) viewport.scrollTop = keepScroll;
+    const keep = state.editing && keepScroll;
+    if (keep) viewport.scrollTop = keep.top;
     keepScroll = null;
-    drawSelection();
+    drawSelection(!!(keep && keep.toSel));
   });
+
+  // Follow scrolls to the playback cursor, and every edit reloads the midi, which puts the cursor on
+  // bar 1 for a moment: on phones the score then ended up at the top. While editing and not playing,
+  // alphaTab's scrolling is switched off; it comes back when playback starts or editing ends.
+  const NO_SCROLL = { forceScrollTo() {}, onBeatCursorUpdating() {}, [Symbol.dispose]() {} };
+  function quietScroll() {
+    api.customScrollHandler = state.editing && !state.playing ? NO_SCROLL : undefined;
+  }
 
   function drawSelection(scroll) {
     const box = $('selBox');
