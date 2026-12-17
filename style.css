@@ -204,7 +204,11 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
   background: #2a2216;
   border-top: 1px solid #5a4422;
 }
-.edit-info { font-size: 13px; flex: 1; min-width: 200px; }
+.info-row { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; }
+.edit-info { font-size: 13px; flex: 1; }
+/* small text button in the info row, styled like the info text */
+.info-btn { flex-shrink: 0; font: inherit; font-size: 13px; color: var(--muted); background: none; border: 1px solid #5a4422; border-radius: 999px; padding: 1px 9px; cursor: pointer; }
+.info-btn:hover, .info-btn:focus-visible { color: var(--text); border-color: var(--accent); }
 .edit-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .edit-actions .sym { display: none; }
 /* SMuFL glyphs (Bravura, already cached for alphaTab), e.g. the quarter rest on Insert beat */
@@ -511,7 +515,7 @@ body.rail .edit-row { flex-direction: column; align-items: stretch; }
   .play-btn { width: 36px; height: 36px; font-size: 15px; }
   .play-btn .play-ring { -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
   .fret-scroll { padding-top: 2px; }
-  .edit-info { max-width: 45vw; }
+  .info-row { max-width: 50vw; }
 }
 
 /* phones and short screens: every bar is one row and scrolls sideways instead of wrapping,
@@ -526,7 +530,8 @@ body.rail .edit-row { flex-direction: column; align-items: stretch; }
   .edit-row, .edit-actions, .player, .player-toggles, .toolbar { flex-wrap: nowrap; }
   .edit-actions, .player, .toolbar { overflow-x: auto; scrollbar-width: thin; }
   .edit-actions > *, .player > *, .toolbar > *, .player-toggles > * { flex-shrink: 0; }
-  .edit-info { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .info-row { min-width: 0; flex-shrink: 1; }
+  .edit-info { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .speed input { width: 70px; }
   #editToggle { order: -1; }
   .toolbar .status:empty { display: none; }
@@ -567,9 +572,15 @@ body.rail .edit-row { flex-direction: column; align-items: stretch; }
 .menu button:hover, .menu button:focus-visible { background: var(--panel-2); }
 .no-score .menu .score-only { display: none; }
 /* paste options, placed next to the Paste button by openPasteMenu */
-.paste-menu { position: fixed; right: auto; top: 0; left: 0; max-width: calc(100vw - 8px); z-index: 60; }
+.paste-menu { position: fixed; right: auto; top: 0; left: 0; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow-y: auto; z-index: 60; }
+/* short screens: names only, so the menu fits beside its button */
+@media (max-height: 500px) {
+  .paste-menu button { padding: 6px 12px; }
+  .paste-menu button span { display: none; }
+}
 .paste-menu button { display: grid; gap: 2px; padding: 8px 12px; }
 .paste-menu button span { font-size: 12px; color: var(--muted); }
+.paste-menu button[aria-checked="true"] b::after { content: " \2713"; color: var(--accent); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* bar length pill for the bar being edited */

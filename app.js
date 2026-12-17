@@ -1628,7 +1628,6 @@
   }
 
   function paste(mode) {
-    closePasteMenu();
     const clip = state.clip;
     if (!clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
     if (!state.sel || !isStringed(currentStaff())) return;
@@ -1653,47 +1652,121 @@
     setStatus(msg.join(' '));
   }
 
-  const pasteMenu = $('pasteMenu');
+  // Popup menu above (or below) its button: arrows move, Esc closes, letter keys pick, a press outside closes
+  function popupMenu(menu, button, keys, pick) {
+    const close = () => {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    };
+    const open = () => {
+      const b = button.getBoundingClientRect();
+      menu.hidden = false;
+      const m = menu.getBoundingClientRect();
+      menu.style.left = Math.max(4, Math.min(b.left, innerWidth - m.width - 4)) + 'px';
+      // above the button, else below it, else as low as it fits (it is never taller than the screen)
+      const top = b.top - m.height - 6 > 4 ? b.top - m.height - 6 : b.bottom + 6 + m.height < innerHeight - 4 ? b.bottom + 6 : Math.max(4, innerHeight - m.height - 4);
+      menu.style.top = top + 'px';
+      button.setAttribute('aria-expanded', 'true');
+      (menu.querySelector('[aria-checked="true"]') || menu.querySelector('button')).focus();
+    };
+    menu.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { close(); pick(b.dataset.pick); }));
+    menu.addEventListener('keydown', (e) => {
+      const items = [...menu.querySelectorAll('button')];
+      const i = items.indexOf(document.activeElement);
+      const k = keys[e.key.toLowerCase()];
+      if (e.key === 'Escape') { close(); button.focus(); }
+      else if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
+      else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length].focus();
+      else if (k) { close(); pick(k); }
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!menu.hidden && !menu.contains(e.target) && !button.contains(e.target)) close();
+    });
+    return { open, close, toggle: () => (menu.hidden ? open() : close()) };
+  }
+
+  $('pasteMenu').querySelectorAll('[data-paste]').forEach((b) => { b.dataset.pick = b.dataset.paste; });
+  const pasteMenu = popupMenu($('pasteMenu'), $('btnPaste'), { i: 'insert', b: 'bars', o: 'overwrite' }, (mode) => paste(mode));
   function openPasteMenu() {
     if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
-    const b = $('btnPaste').getBoundingClientRect();
-    pasteMenu.hidden = false;
-    const m = pasteMenu.getBoundingClientRect();
-    pasteMenu.style.left = Math.max(4, Math.min(b.left, innerWidth - m.width - 4)) + 'px';
-    pasteMenu.style.top = (b.top - m.height - 6 > 4 ? b.top - m.height - 6 : b.bottom + 6) + 'px';
-    $('btnPaste').setAttribute('aria-expanded', 'true');
-    pasteMenu.querySelector('button').focus();
+    pasteMenu.open();
   }
-  function closePasteMenu() {
-    if (pasteMenu.hidden) return;
-    pasteMenu.hidden = true;
-    $('btnPaste').setAttribute('aria-expanded', 'false');
+
+  // ---------- bends ----------
+  // Points are (offset 0-60, value in quarter tones); the bend type is set directly, so alphaTab
+  // does not reclassify the points in Note.finish (it only does that for BendType.Custom).
+  const BENDS = {
+    half: { type: 'Bend', points: [[0, 0], [60, 2]], name: 'half bend' },
+    full: { type: 'Bend', points: [[0, 0], [60, 4]], name: 'full bend' },
+    release: { type: 'BendRelease', points: [[0, 0], [20, 4], [40, 4], [60, 0]], name: 'bend and release' },
+    prebend: { type: 'Prebend', points: [[0, 4], [60, 4]], name: 'pre-bend' },
+    prerelease: { type: 'PrebendRelease', points: [[0, 4], [60, 0]], name: 'pre-bend and release' },
+  };
+
+  // which BENDS entry a note's bend matches, '' for none, 'other' for a bend made elsewhere
+  function bendKind(note) {
+    if (!note || !note.hasBend) return '';
+    const pts = note.bendPoints.map((p) => p.offset + ':' + p.value).join(' ');
+    for (const [k, b] of Object.entries(BENDS)) {
+      if (M.BendType[b.type] === note.bendType && b.points.map((p) => p.join(':')).join(' ') === pts) return k;
+    }
+    return 'other';
   }
-  pasteMenu.querySelectorAll('[data-paste]').forEach((b) => b.addEventListener('click', () => paste(b.dataset.paste)));
-  pasteMenu.addEventListener('keydown', (e) => {
-    const items = [...pasteMenu.querySelectorAll('button')];
-    const i = items.indexOf(document.activeElement);
-    const k = e.key.toLowerCase();
-    if (e.key === 'Escape') { closePasteMenu(); $('btnPaste').focus(); }
-    else if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
-    else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length].focus();
-    else if (k === 'i') paste('insert');
-    else if (k === 'b') paste('bars');
-    else if (k === 'o') paste('overwrite');
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
+
+  function setBend(note, type, style, points) {
+    note.bendPoints = null;
+    note.maxBendPoint = null;
+    note.bendType = M.BendType.None;
+    note.bendStyle = style;
+    if (!points) return;
+    for (const [o, v] of points) note.addBendPoint(new M.BendPoint(o, v));
+    note.bendType = type;
+  }
+
+  function opBend(note, kind) {
+    const old = [note.bendType, note.bendStyle, note.bendPoints && note.bendPoints.map((p) => [p.offset, p.value])];
+    const b = BENDS[kind];
+    if (!b && !note.hasBend) return null;
+    return {
+      do() { if (b) setBend(note, M.BendType[b.type], M.BendStyle.Default, b.points); else setBend(note, M.BendType.None, M.BendStyle.Default, null); },
+      undo() { setBend(note, old[0], old[1], old[2]); },
+    };
+  }
+
+  function bendNote() {
+    if (!state.sel || !isStringed(currentStaff())) return null;
+    const n = noteToRemove(state.sel.beat, state.sel.string);
+    if (!n) setStatus('Select a note to bend.');
+    return n;
+  }
+
+  const bendMenu = popupMenu($('bendMenu'), $('btnBend'), { h: 'half', f: 'full', r: 'release', p: 'prebend', l: 'prerelease', n: 'none' }, (kind) => {
+    const n = bendNote();
+    if (!n) return;
+    state.sel.string = n.string;
+    exec(opBend(n, kind));
+    previewNote();
   });
-  document.addEventListener('pointerdown', (e) => {
-    if (!pasteMenu.hidden && !pasteMenu.contains(e.target) && e.target.closest('#btnPaste') === null) closePasteMenu();
-  });
+  $('bendMenu').querySelectorAll('[data-bend]').forEach((b) => { b.dataset.pick = b.dataset.bend; b.setAttribute('role', 'menuitemradio'); });
+  function openBendMenu() {
+    const n = bendNote();
+    if (!n) return;
+    const kind = bendKind(n) || 'none';
+    $('bendMenu').querySelectorAll('[data-bend]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.bend === kind)));
+    bendMenu.open();
+  }
 
   function command(cmd) {
     if (!state.score) return;
     if (cmd === 'copy') return copyButton(false);
     if (cmd === 'cut') return copyButton(true);
     endCopyMode();
-    if (cmd === 'paste') return pasteMenu.hidden ? openPasteMenu() : closePasteMenu();
+    if (cmd === 'paste') return $('pasteMenu').hidden ? openPasteMenu() : pasteMenu.close();
+    if (cmd === 'bend') return $('bendMenu').hidden ? openBendMenu() : bendMenu.close();
     if (cmd === 'undo') return undo();
     if (cmd === 'redo') return redo();
     if (cmd === 'addbar') return exec(opAddBar());
@@ -1786,7 +1859,9 @@
     const parts = ['Bar ' + (bar.index + 1), 'beat ' + (beat.index + 1), '1/' + beat.duration];
     if (n) {
       const label = n - string + 1;
-      parts.push('string ' + label + (note ? ', fret ' + note.fret + ' (' + window.Fretboard.noteName(note.realValue) + ')' : ', empty'));
+      const kind = bendKind(note);
+      const bend = kind ? ', ' + (BENDS[kind] ? BENDS[kind].name : 'bend') : '';
+      parts.push('string ' + label + (note ? ', fret ' + note.fret + ' (' + window.Fretboard.noteName(note.realValue) + ')' + bend : ', empty'));
     }
     const fill = barFill(bar);
     if (fill) parts.push(fill);
@@ -1896,6 +1971,7 @@
     if (ctrl && (e.key === 'c' || e.key === 'C') && !String(window.getSelection())) { e.preventDefault(); copySelection(e.shiftKey); return; }
     if (ctrl && (e.key === 'x' || e.key === 'X')) { e.preventDefault(); cutSelection(e.shiftKey); return; }
     if (ctrl && (e.key === 'v' || e.key === 'V')) { e.preventDefault(); openPasteMenu(); return; }
+    if ((e.key === 'b' || e.key === 'B') && !ctrl) { e.preventDefault(); openBendMenu(); return; }
     if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       const next = e.key === 'ArrowLeft' ? beat.previousBeat : beat.nextBeat;

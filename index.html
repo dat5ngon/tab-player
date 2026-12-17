@@ -117,16 +117,19 @@
 
   <section class="editbar" id="editBar" hidden aria-label="Edit">
     <div class="edit-row">
-      <span class="edit-info" id="editInfo" aria-live="polite">Click a note or beat in the tab</span>
+      <div class="info-row">
+        <span class="edit-info" id="editInfo" aria-live="polite">Click a note or beat in the tab</span>
+        <button class="info-btn" data-cmd="addbar" title="Add a bar at the end">+ Bar</button>
+      </div>
       <div class="edit-actions">
         <button class="btn small" data-cmd="prev" title="Previous beat (Left)" aria-label="Previous beat">&#9664;</button>
         <button class="btn small" data-cmd="next" title="Next beat (Right)" aria-label="Next beat">&#9654;</button>
         <button class="btn small" data-cmd="delnote" title="Remove the selected note (Delete)" aria-label="Remove note"><span class="lbl">Remove note</span><span class="sym" aria-hidden="true">&#10005;</span></button>
         <button class="btn small" data-cmd="dur-" title="Make the beat longer, e.g. 1/8 to 1/4 (-)" aria-label="Longer"><span class="lbl">Longer</span><span class="sym" aria-hidden="true">&#8596;</span></button>
         <button class="btn small" data-cmd="dur+" title="Make the beat shorter, e.g. 1/4 to 1/8 (+)" aria-label="Shorter"><span class="lbl">Shorter</span><span class="sym" aria-hidden="true">&#8594;&#8592;</span></button>
+        <button class="btn small" data-cmd="bend" id="btnBend" title="Bend the selected note (B)" aria-label="Bend" aria-haspopup="menu" aria-expanded="false" aria-controls="bendMenu"><span class="lbl">Bend</span><span class="sym" aria-hidden="true">&#10548;&#xFE0E;</span></button>
         <button class="btn small" data-cmd="insert" title="Insert a rest after this beat (Insert)" aria-label="Insert beat"><span class="lbl">Insert beat</span><span class="sym" aria-hidden="true">+<span class="music-glyph">&#xE4E5;</span></span></button>
         <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)" aria-label="Delete beat"><span class="lbl">Delete beat</span><span class="sym" aria-hidden="true">&minus;&#9833;</span></button>
-        <button class="btn small" data-cmd="addbar" title="Add a bar at the end" aria-label="Add bar"><span class="lbl">Add bar</span><span class="sym" aria-hidden="true">+&#8214;</span></button>
         <button class="btn small toggle-btn" data-cmd="copy" title="Copy the selected beats (Ctrl+C). Select several by dragging across the tab or Shift+click, or tap Copy, then the last beat." aria-label="Copy" aria-pressed="false"><span class="lbl">Copy</span><span class="sym" aria-hidden="true">&#10064;</span></button>
         <button class="btn small toggle-btn" data-cmd="cut" title="Cut the selected beats (Ctrl+X): copy them and take them out" aria-label="Cut" aria-pressed="false"><span class="lbl">Cut</span><span class="sym" aria-hidden="true">&#9986;&#xFE0E;</span></button>
         <button class="btn small" data-cmd="paste" id="btnPaste" title="Paste at the selected beat (Ctrl+V)" aria-label="Paste" aria-haspopup="menu" aria-expanded="false" aria-controls="pasteMenu" disabled><span class="lbl">Paste</span><span class="sym" aria-hidden="true">&#128203;</span></button>
@@ -165,6 +168,15 @@
       <button class="pill toggle-btn" id="lockRot" aria-pressed="false" title="Keep the screen in its current orientation (installed app on Android only)">Lock rotation</button>
     </div>
   </footer>
+
+  <div class="menu paste-menu" id="bendMenu" role="menu" aria-label="Bend" hidden>
+    <button role="menuitem" data-bend="half"><b>Half bend</b><span>Up a semitone (H)</span></button>
+    <button role="menuitem" data-bend="full"><b>Full bend</b><span>Up a whole tone (F)</span></button>
+    <button role="menuitem" data-bend="release"><b>Bend and release</b><span>Up a whole tone and back (R)</span></button>
+    <button role="menuitem" data-bend="prebend"><b>Pre-bend</b><span>Bent before picking, held (P)</span></button>
+    <button role="menuitem" data-bend="prerelease"><b>Pre-bend and release</b><span>Bent before picking, let down (L)</span></button>
+    <button role="menuitem" data-bend="none"><b>No bend</b><span>Remove the bend (N)</span></button>
+  </div>
 
   <div class="menu paste-menu" id="pasteMenu" role="menu" aria-label="Paste" hidden>
     <button role="menuitem" data-paste="insert"><b>Insert here</b><span>Before the selected beat, in its bar (I)</span></button>
@@ -214,6 +226,7 @@
           <dt>Ctrl+C / Ctrl+X</dt><dd>Copy / cut the selected beats (plus the tracks marked C in the mixer)</dd>
           <dt>Ctrl+Shift+C / X</dt><dd>Copy / cut in all tracks</dd>
           <dt>Ctrl+V</dt><dd>Paste (insert, new bars or overwrite)</dd>
+          <dt>B</dt><dd>Bend the selected note (half, full, release, pre-bend)</dd>
           <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Stop editing</dd>
         </dl>
