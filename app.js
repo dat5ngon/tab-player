@@ -540,7 +540,7 @@
     state.playing = e.state === 1;
     quietScroll();
     document.body.classList.toggle('playing', state.playing);
-    if (state.playing) for (const m of [pasteMenu, bendMenu, slideMenu, copyScope, cutScope]) m.close();
+    if (state.playing) { endCopyMode(); for (const m of [pasteMenu, bendMenu, slideMenu, copyScope, cutScope]) m.close(); }
     $('playIcon').innerHTML = state.playing ? '&#10074;&#10074;' : '&#9654;';
     $('btnPlay').setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
     if (!state.playing) updateFretboard();
@@ -839,7 +839,8 @@
 
   // An op is { do(), undo(), select? } and changes the model in place.
   // The score cannot change while playing (each edit reloads the midi, which stopped playback by
-  // surprise): edit buttons look disabled and every edit path shows this instead. Copy still works.
+  // surprise): edit buttons look disabled and every edit path shows this instead. Copy too: its range
+  // highlight changes alphaTab's playback range, which stops the song.
   function busy() {
     if (!state.playing) return false;
     setStatus('Pause playback to edit.');
@@ -1437,6 +1438,7 @@
   // The clipboard: per track the beats as plain data with their time from the start of the range
   // (rel) and their bar within it (k), plus the time signature of every bar of the range.
   function copySelection(all, quiet) {
+    if (busy()) return null;
     const r = collectRange(all);
     if (!r) return null;
     const bars = [];
@@ -1971,8 +1973,8 @@
 
   function command(cmd) {
     if (!state.score) return;
-    if (cmd === 'copy') return copyButton(false);
     if (busy()) return;
+    if (cmd === 'copy') return copyButton(false);
     if (cmd === 'cut') return copyButton(true);
     endCopyMode();
     if (cmd === 'paste') return $('pasteMenu').hidden ? openPasteMenu() : pasteMenu.close();
