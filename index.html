@@ -128,6 +128,8 @@
         <button class="btn small" data-cmd="dur-" title="Make the beat longer, e.g. 1/8 to 1/4 (-)" aria-label="Longer"><span class="lbl">Longer</span><span class="sym" aria-hidden="true">&#8596;</span></button>
         <button class="btn small" data-cmd="dur+" title="Make the beat shorter, e.g. 1/4 to 1/8 (+)" aria-label="Shorter"><span class="lbl">Shorter</span><span class="sym" aria-hidden="true">&#8594;&#8592;</span></button>
         <button class="btn small" data-cmd="bend" id="btnBend" title="Bend the selected note (B)" aria-label="Bend" aria-haspopup="menu" aria-expanded="false" aria-controls="bendMenu"><span class="lbl">Bend</span><span class="sym" aria-hidden="true">&#10548;&#xFE0E;</span></button>
+        <button class="btn small" data-cmd="slide" id="btnSlide" title="Slide on the selected note (S)" aria-label="Slide" aria-haspopup="menu" aria-expanded="false" aria-controls="slideMenu"><span class="lbl">Slide</span><span class="sym" aria-hidden="true">&#9585;</span></button>
+        <button class="btn small toggle-btn" data-cmd="hammer" id="btnHammer" title="Hammer-on or pull-off to the next note on this string (H)" aria-label="Hammer-on or pull-off" aria-pressed="false"><span class="lbl">Hammer-on</span><span class="sym" aria-hidden="true">H</span></button>
         <button class="btn small" data-cmd="insert" title="Insert a rest after this beat (Insert)" aria-label="Insert beat"><span class="lbl">Insert beat</span><span class="sym" aria-hidden="true">+<span class="music-glyph">&#xE4E5;</span></span></button>
         <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)" aria-label="Delete beat"><span class="lbl">Delete beat</span><span class="sym" aria-hidden="true">&minus;&#9833;</span></button>
         <button class="btn small toggle-btn" data-cmd="copy" title="Copy the selected beats (Ctrl+C). Select several by dragging across the tab or Shift+click, or tap Copy, then the last beat." aria-label="Copy" aria-pressed="false"><span class="lbl">Copy</span><span class="sym" aria-hidden="true">&#10064;</span></button>
@@ -170,12 +172,25 @@
   </footer>
 
   <div class="menu paste-menu" id="bendMenu" role="menu" aria-label="Bend" hidden>
-    <button role="menuitem" data-bend="half"><b>Half bend</b><span>Up a semitone (H)</span></button>
-    <button role="menuitem" data-bend="full"><b>Full bend</b><span>Up a whole tone (F)</span></button>
-    <button role="menuitem" data-bend="release"><b>Bend and release</b><span>Up a whole tone and back (R)</span></button>
+    <div class="menu-seg" role="group" aria-label="Bend amount">
+      <button role="menuitemradio" data-bend="amt2"><b>&frac12; Half</b><span>Semitone (H)</span></button>
+      <button role="menuitemradio" data-bend="amt4"><b>Full</b><span>Whole tone (F)</span></button>
+    </div>
+    <button role="menuitem" data-bend="bend"><b>Bend</b><span>Up and held (B)</span></button>
+    <button role="menuitem" data-bend="release"><b>Bend and release</b><span>Up and back (R)</span></button>
     <button role="menuitem" data-bend="prebend"><b>Pre-bend</b><span>Bent before picking, held (P)</span></button>
     <button role="menuitem" data-bend="prerelease"><b>Pre-bend and release</b><span>Bent before picking, let down (L)</span></button>
     <button role="menuitem" data-bend="none"><b>No bend</b><span>Remove the bend (N)</span></button>
+  </div>
+
+  <div class="menu paste-menu" id="slideMenu" role="menu" aria-label="Slide" hidden>
+    <button role="menuitem" data-slide="legato"><b>Slide to next note</b><span>Legato, the next note is not picked (S)</span></button>
+    <button role="menuitem" data-slide="shift"><b>Shift slide</b><span>The next note is picked again (T)</span></button>
+    <button role="menuitem" data-slide="inbelow"><b>Slide in from below</b><span>(B)</span></button>
+    <button role="menuitem" data-slide="inabove"><b>Slide in from above</b><span>(A)</span></button>
+    <button role="menuitem" data-slide="outdown"><b>Slide out down</b><span>(D)</span></button>
+    <button role="menuitem" data-slide="outup"><b>Slide out up</b><span>(U)</span></button>
+    <button role="menuitem" data-slide="none"><b>No slide</b><span>Remove slides (N)</span></button>
   </div>
 
   <div class="menu paste-menu" id="pasteMenu" role="menu" aria-label="Paste" hidden>
@@ -226,7 +241,9 @@
           <dt>Ctrl+C / Ctrl+X</dt><dd>Copy / cut the selected beats (plus the tracks marked C in the mixer)</dd>
           <dt>Ctrl+Shift+C / X</dt><dd>Copy / cut in all tracks</dd>
           <dt>Ctrl+V</dt><dd>Paste (insert, new bars or overwrite)</dd>
-          <dt>B</dt><dd>Bend the selected note (half, full, release, pre-bend)</dd>
+          <dt>B</dt><dd>Bend the selected note: half or full, with bend, release, pre-bend</dd>
+          <dt>S</dt><dd>Slide: to the next note, shift, in or out</dd>
+          <dt>H</dt><dd>Hammer-on or pull-off to the next note on the string</dd>
           <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Stop editing</dd>
         </dl>

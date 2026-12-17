@@ -1137,7 +1137,8 @@
   // Shift+Left/Right); without one, Copy takes the selected beat. The clipboard holds plain data
   // (beat and note fields, grouped by bar) so one copy can be pasted many times, also into another file.
 
-  const SKIP_FIELDS = new Set(['id', 'index', 'displayStart', 'playbackStart', 'displayDuration', 'playbackDuration', 'graceIndex', 'chordId']);
+  // derived by finish (links and slur flags), so a pasted note gets them from its new neighbours
+  const SKIP_FIELDS = new Set(['id', 'index', 'displayStart', 'playbackStart', 'displayDuration', 'playbackDuration', 'graceIndex', 'chordId', 'hasEffectSlur', 'isEffectSlurOrigin', 'isContinuedBend']);
 
   function plainFields(src) {
     const out = {};
@@ -1670,7 +1671,9 @@
       button.setAttribute('aria-expanded', 'true');
       (menu.querySelector('[aria-checked="true"]') || menu.querySelector('button')).focus();
     };
-    menu.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { close(); pick(b.dataset.pick); }));
+    // pick returns true to keep the menu open (e.g. the bend amount)
+    const choose = (k) => { if (pick(k) !== true) close(); };
+    menu.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => choose(b.dataset.pick)));
     menu.addEventListener('keydown', (e) => {
       const items = [...menu.querySelectorAll('button')];
       const i = items.indexOf(document.activeElement);
@@ -1678,7 +1681,7 @@
       if (e.key === 'Escape') { close(); button.focus(); }
       else if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
       else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length].focus();
-      else if (k) { close(); pick(k); }
+      else if (k) choose(k);
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -1686,7 +1689,7 @@
     document.addEventListener('pointerdown', (e) => {
       if (!menu.hidden && !menu.contains(e.target) && !button.contains(e.target)) close();
     });
-    return { open, close, toggle: () => (menu.hidden ? open() : close()) };
+    return { open, close };
   }
 
   $('pasteMenu').querySelectorAll('[data-paste]').forEach((b) => { b.dataset.pick = b.dataset.paste; });
@@ -1696,25 +1699,33 @@
     pasteMenu.open();
   }
 
-  // ---------- bends ----------
-  // Points are (offset 0-60, value in quarter tones); the bend type is set directly, so alphaTab
-  // does not reclassify the points in Note.finish (it only does that for BendType.Custom).
+  // ---------- bends, slides, hammer-ons ----------
+  // Bend points are (offset 0-60, value in quarter tones; v = 2 half, 4 full) and the bend type is set
+  // directly, so alphaTab does not reclassify the points in Note.finish (it only does that for Custom).
   const BENDS = {
-    half: { type: 'Bend', points: [[0, 0], [60, 2]], name: 'half bend' },
-    full: { type: 'Bend', points: [[0, 0], [60, 4]], name: 'full bend' },
-    release: { type: 'BendRelease', points: [[0, 0], [20, 4], [40, 4], [60, 0]], name: 'bend and release' },
-    prebend: { type: 'Prebend', points: [[0, 4], [60, 4]], name: 'pre-bend' },
-    prerelease: { type: 'PrebendRelease', points: [[0, 4], [60, 0]], name: 'pre-bend and release' },
+    bend: { type: 'Bend', points: (v) => [[0, 0], [60, v]], name: 'bend' },
+    release: { type: 'BendRelease', points: (v) => [[0, 0], [20, v], [40, v], [60, 0]], name: 'bend and release' },
+    prebend: { type: 'Prebend', points: (v) => [[0, v], [60, v]], name: 'pre-bend' },
+    prerelease: { type: 'PrebendRelease', points: (v) => [[0, v], [60, 0]], name: 'pre-bend and release' },
   };
+  state.bendAmount = 4;
 
-  // which BENDS entry a note's bend matches, '' for none, 'other' for a bend made elsewhere
+  // { shape, amount } for a bend made here, { shape: 'other' } for one from a file, null for none
   function bendKind(note) {
-    if (!note || !note.hasBend) return '';
+    if (!note || !note.hasBend) return null;
     const pts = note.bendPoints.map((p) => p.offset + ':' + p.value).join(' ');
-    for (const [k, b] of Object.entries(BENDS)) {
-      if (M.BendType[b.type] === note.bendType && b.points.map((p) => p.join(':')).join(' ') === pts) return k;
+    for (const [shape, b] of Object.entries(BENDS)) {
+      for (const amount of [2, 4]) {
+        if (M.BendType[b.type] === note.bendType && b.points(amount).map((p) => p.join(':')).join(' ') === pts) return { shape, amount };
+      }
     }
-    return 'other';
+    return { shape: 'other' };
+  }
+
+  function bendName(note) {
+    const k = bendKind(note);
+    if (!k) return '';
+    return BENDS[k.shape] ? (k.amount === 2 ? 'half ' : 'full ') + BENDS[k.shape].name : 'bend';
   }
 
   function setBend(note, type, style, points) {
@@ -1727,37 +1738,130 @@
     note.bendType = type;
   }
 
-  function opBend(note, kind) {
+  function opBend(note, shape, amount) {
     const old = [note.bendType, note.bendStyle, note.bendPoints && note.bendPoints.map((p) => [p.offset, p.value])];
-    const b = BENDS[kind];
+    const b = BENDS[shape];
     if (!b && !note.hasBend) return null;
     return {
-      do() { if (b) setBend(note, M.BendType[b.type], M.BendStyle.Default, b.points); else setBend(note, M.BendType.None, M.BendStyle.Default, null); },
+      do() { setBend(note, b ? M.BendType[b.type] : M.BendType.None, M.BendStyle.Default, b ? b.points(amount) : null); },
       undo() { setBend(note, old[0], old[1], old[2]); },
     };
   }
 
-  function bendNote() {
+  // the note a bend, slide or hammer-on applies to (same rule as Remove note)
+  function effectNote(what) {
     if (!state.sel || !isStringed(currentStaff())) return null;
     const n = noteToRemove(state.sel.beat, state.sel.string);
-    if (!n) setStatus('Select a note to bend.');
+    if (!n) setStatus(`Select a note to ${what}.`);
+    else state.sel.string = n.string;
     return n;
   }
 
-  const bendMenu = popupMenu($('bendMenu'), $('btnBend'), { h: 'half', f: 'full', r: 'release', p: 'prebend', l: 'prerelease', n: 'none' }, (kind) => {
-    const n = bendNote();
-    if (!n) return;
-    state.sel.string = n.string;
-    exec(opBend(n, kind));
-    previewNote();
-  });
+  function markBendMenu(note) {
+    const k = bendKind(note);
+    $('bendMenu').querySelectorAll('[data-bend]').forEach((b) => {
+      const v = b.dataset.bend;
+      const on = v.startsWith('amt') ? Number(v.slice(3)) === state.bendAmount : v === (k ? k.shape : 'none');
+      b.setAttribute('aria-checked', String(on));
+    });
+  }
+
+  const bendMenu = popupMenu($('bendMenu'), $('btnBend'),
+    { h: 'amt2', f: 'amt4', b: 'bend', r: 'release', p: 'prebend', l: 'prerelease', n: 'none' }, (pick) => {
+      const n = effectNote('bend');
+      if (!n) return;
+      if (pick.startsWith('amt')) {
+        // the amount goes with every bend shape; a bend already on the note takes the new amount
+        state.bendAmount = Number(pick.slice(3));
+        const k = bendKind(n);
+        if (k && BENDS[k.shape] && k.amount !== state.bendAmount) { exec(opBend(n, k.shape, state.bendAmount)); previewNote(); }
+        markBendMenu(n);
+        return true;
+      }
+      exec(opBend(n, pick, state.bendAmount));
+      previewNote();
+    });
   $('bendMenu').querySelectorAll('[data-bend]').forEach((b) => { b.dataset.pick = b.dataset.bend; b.setAttribute('role', 'menuitemradio'); });
   function openBendMenu() {
-    const n = bendNote();
+    const n = effectNote('bend');
     if (!n) return;
-    const kind = bendKind(n) || 'none';
-    $('bendMenu').querySelectorAll('[data-bend]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.bend === kind)));
+    const k = bendKind(n);
+    if (k && k.amount) state.bendAmount = k.amount;
+    markBendMenu(n);
     bendMenu.open();
+  }
+
+  // Slide and hammer-on links (slideTarget, hammerPullDestination, effect slur) are derived in
+  // Note.finish but never cleared there, so they are cleared before each change and finish rebuilds them.
+  function clearLinks(note) {
+    if (note.hammerPullDestination) note.hammerPullDestination.hammerPullOrigin = null;
+    if (note.slideTarget) note.slideTarget.slideOrigin = null;
+    if (note.effectSlurDestination) note.effectSlurDestination.effectSlurOrigin = null;
+    note.hammerPullDestination = null;
+    note.slideTarget = null;
+    note.effectSlurDestination = null;
+    note.effectSlur = null;
+    note.hasEffectSlur = false;
+    note.isEffectSlurOrigin = false;
+  }
+
+  function opNoteFlags(note, fields) {
+    const old = {};
+    for (const k of Object.keys(fields)) old[k] = note[k];
+    if (Object.keys(fields).every((k) => fields[k] === old[k])) return null;
+    return {
+      do() { clearLinks(note); Object.assign(note, fields); },
+      undo() { clearLinks(note); Object.assign(note, old); },
+    };
+  }
+
+  const SLIDES = {
+    legato: { slideOutType: 'Legato', name: 'slide' },
+    shift: { slideOutType: 'Shift', name: 'shift slide' },
+    inbelow: { slideInType: 'IntoFromBelow', name: 'slide in from below' },
+    inabove: { slideInType: 'IntoFromAbove', name: 'slide in from above' },
+    outdown: { slideOutType: 'OutDown', name: 'slide out down' },
+    outup: { slideOutType: 'OutUp', name: 'slide out up' },
+  };
+
+  function slideKinds(note) {
+    if (!note) return [];
+    return Object.keys(SLIDES).filter((k) => {
+      const d = SLIDES[k];
+      return d.slideOutType ? note.slideOutType === M.SlideOutType[d.slideOutType] : note.slideInType === M.SlideInType[d.slideInType];
+    });
+  }
+
+  const slideMenu = popupMenu($('slideMenu'), $('btnSlide'),
+    { s: 'legato', t: 'shift', b: 'inbelow', a: 'inabove', d: 'outdown', u: 'outup', n: 'none' }, (pick) => {
+      const n = effectNote('slide');
+      if (!n) return;
+      const d = SLIDES[pick];
+      if (d && (pick === 'legato' || pick === 'shift') && !hasSlideTarget(n)) { setStatus('A slide to the next note needs a next note on the same string.'); return; }
+      // slide in and slide out are separate, so a note can have one of each
+      const fields = !d ? { slideInType: M.SlideInType.None, slideOutType: M.SlideOutType.None }
+        : d.slideOutType ? { slideOutType: M.SlideOutType[d.slideOutType] } : { slideInType: M.SlideInType[d.slideInType] };
+      exec(opNoteFlags(n, fields));
+    });
+  $('slideMenu').querySelectorAll('[data-slide]').forEach((b) => { b.dataset.pick = b.dataset.slide; b.setAttribute('role', 'menuitemradio'); });
+  function openSlideMenu() {
+    const n = effectNote('slide');
+    if (!n) return;
+    const kinds = slideKinds(n);
+    $('slideMenu').querySelectorAll('[data-slide]').forEach((b) => b.setAttribute('aria-checked', String(kinds.includes(b.dataset.slide) || (b.dataset.slide === 'none' && !kinds.length))));
+    slideMenu.open();
+  }
+
+  // alphaTab's own lookups (past rests, a few bars ahead); finish drops the effect when they find nothing
+  const hasHammerTarget = (note) => !!M.Note.findHammerPullDestination(note);
+  const hasSlideTarget = (note) => !!M.Note.nextNoteOnSameLine(note);
+
+  function toggleHammer() {
+    const n = effectNote('hammer on or pull off');
+    if (!n) return;
+    const on = !n.isHammerPullOrigin;
+    if (on && !hasHammerTarget(n)) { setStatus('A hammer-on or pull-off needs a next note on the same string.'); return; }
+    exec(opNoteFlags(n, { isHammerPullOrigin: on }));
   }
 
   function command(cmd) {
@@ -1767,6 +1871,8 @@
     endCopyMode();
     if (cmd === 'paste') return $('pasteMenu').hidden ? openPasteMenu() : pasteMenu.close();
     if (cmd === 'bend') return $('bendMenu').hidden ? openBendMenu() : bendMenu.close();
+    if (cmd === 'slide') return $('slideMenu').hidden ? openSlideMenu() : slideMenu.close();
+    if (cmd === 'hammer') return toggleHammer();
     if (cmd === 'undo') return undo();
     if (cmd === 'redo') return redo();
     if (cmd === 'addbar') return exec(opAddBar());
@@ -1850,18 +1956,18 @@
 
   function updateEditInfo() {
     const info = $('editInfo');
-    if (!state.sel) { info.textContent = 'Click a note or beat in the tab'; return; }
+    if (!state.sel) { info.textContent = 'Click a note or beat in the tab'; $('btnHammer').setAttribute('aria-pressed', 'false'); return; }
     const { beat, string } = state.sel;
     const staff = beat.voice.bar.staff;
     const n = staff.tuning.length;
     const note = noteOn(beat, string);
     const bar = beat.voice.bar;
+    $('btnHammer').setAttribute('aria-pressed', String(!!(note && note.isHammerPullOrigin)));
     const parts = ['Bar ' + (bar.index + 1), 'beat ' + (beat.index + 1), '1/' + beat.duration];
     if (n) {
       const label = n - string + 1;
-      const kind = bendKind(note);
-      const bend = kind ? ', ' + (BENDS[kind] ? BENDS[kind].name : 'bend') : '';
-      parts.push('string ' + label + (note ? ', fret ' + note.fret + ' (' + window.Fretboard.noteName(note.realValue) + ')' + bend : ', empty'));
+      const fx = note ? [bendName(note), ...slideKinds(note).map((k) => SLIDES[k].name), note.isHammerPullOrigin ? (note.hammerPullDestination && note.hammerPullDestination.fret < note.fret ? 'pull-off' : 'hammer-on') : ''].filter(Boolean) : [];
+      parts.push('string ' + label + (note ? ', fret ' + note.fret + ' (' + window.Fretboard.noteName(note.realValue) + ')' + fx.map((x) => ', ' + x).join('') : ', empty'));
     }
     const fill = barFill(bar);
     if (fill) parts.push(fill);
@@ -1972,6 +2078,8 @@
     if (ctrl && (e.key === 'x' || e.key === 'X')) { e.preventDefault(); cutSelection(e.shiftKey); return; }
     if (ctrl && (e.key === 'v' || e.key === 'V')) { e.preventDefault(); openPasteMenu(); return; }
     if ((e.key === 'b' || e.key === 'B') && !ctrl) { e.preventDefault(); openBendMenu(); return; }
+    if ((e.key === 's' || e.key === 'S') && !ctrl) { e.preventDefault(); openSlideMenu(); return; }
+    if ((e.key === 'h' || e.key === 'H') && !ctrl) { e.preventDefault(); toggleHammer(); return; }
     if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       const next = e.key === 'ArrowLeft' ? beat.previousBeat : beat.nextBeat;
