@@ -842,7 +842,7 @@
     const target = (op.selectAfter && op.selectAfter.beat) || (state.sel && state.sel.beat);
     op.do();
     // a bar left short by the edit is completed with rests, as one undo step with the edit
-    const fill = target ? opFillBar(target.voice.bar) : null;
+    const fill = target && op.fill !== false ? opFillBar(target.voice.bar) : null;
     if (fill) {
       fill.do();
       const edit = op;
@@ -975,6 +975,8 @@
     if (select) state.sel = { beat: select.beat, string: select.string || (state.sel && state.sel.string) || 1 };
     setDirty(true);
     updateOverflowMarks();
+    // a re-render can leave the score scrolled to the top on phones; put it back once drawn
+    keepScroll = viewport.scrollTop;
     api.render();
     api.loadMidiForScore();
     updateFretboard();
@@ -1127,7 +1129,6 @@
     mb.timeSignatureNumerator = last.timeSignatureNumerator;
     mb.timeSignatureDenominator = last.timeSignatureDenominator;
     const bars = [];
-    let firstBeat = null;
     for (const t of score.tracks) {
       for (const s of t.staves) {
         const prev = s.bars[s.bars.length - 1];
@@ -1147,7 +1148,6 @@
           }
         }
         bars.push({ staff: s, bar });
-        if (t.index === state.trackIndex && s.index === 0) firstBeat = bar.voices[0].beats[0];
       }
     }
     return {
@@ -1168,8 +1168,7 @@
           if (lb) { lb.nextBar = null; lb.voices.forEach((v) => { const b = v.beats[v.beats.length - 1]; if (b) b.nextBeat = null; }); }
         }
       },
-      selectAfter: firstBeat ? { beat: firstBeat } : null,
-      selectUndo: state.sel ? { beat: state.sel.beat } : null,
+      fill: false, // the selection stays where it is; its bar is not this edit's
     };
   }
 
@@ -1585,10 +1584,10 @@
     });
   }
 
-  function opPaste(mode) {
+  function opPaste(mode, replace) {
     const clip = state.clip;
     if (!clip || !state.sel) return null;
-    const cursor = state.sel.beat;
+    const cursor = replace ? replace[0] : state.sel.beat;
     const barIndex = cursor.voice.bar.index;
     const string = state.sel.string;
     const targets = pasteTargets(clip).filter((t) => t.staff);
@@ -1627,12 +1626,32 @@
       };
 
       if (mode === 'insert') {
-        // before the selected beat (other tracks: before their first beat at that time), in its bar
+        // before the selected beat (other tracks: before their first beat at that time), in its bar.
+        // With beats selected the copy takes their place: the selected beats in the shown track, and
+        // in the other pasted tracks the beats in the same stretch of time.
+        const last = replace && replace[replace.length - 1];
+        const span = replace && { t0: absStart(cursor), t1: absStart(last) + last.playbackDuration, a: barIndex, z: last.voice.bar.index, beats: new Set(replace) };
         for (const job of jobs) {
           const v = voiceOf(job, job.staff.bars[barIndex]);
           let at = job.atCursor ? v.beats.indexOf(cursor) : v.beats.findIndex((b) => b.playbackStart >= cursor.playbackStart);
           if (at < 0) at = v.beats.length;
-          v.beats.splice(at, 0, ...withGaps(job.made, 0, job.vi > 0).map((m) => m.beat));
+          const made = withGaps(job.made, 0, job.vi > 0).map((m) => m.beat);
+          if (!span) { v.beats.splice(at, 0, ...made); continue; }
+          const gone = (b) => (job.atCursor ? span.beats.has(b) : absStart(b) >= span.t0 && absStart(b) < span.t1);
+          const bars = job.staff.bars.slice(span.a, span.z + 1);
+          for (const bar of bars) {
+            const bv = bar.voices[job.vi];
+            if (!bv) continue;
+            bv.beats = bar.index === barIndex
+              ? [...bv.beats.slice(0, at).filter((b) => !gone(b)), ...made, ...bv.beats.slice(at).filter((b) => !gone(b))]
+              : bv.beats.filter((b) => !gone(b));
+          }
+          for (const bar of bars) {
+            const bv = bar.voices[job.vi];
+            if (!bv) continue;
+            if (!bv.beats.length) bv.beats = restsBetween(0, bar.masterBar.calculateDuration(false), job.vi > 0);
+            fillNow(bar);
+          }
         }
         return first && { beat: first, string };
       }
@@ -1694,8 +1713,10 @@
     const clip = state.clip;
     if (!clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
     if (!state.sel || !isStringed(currentStaff())) return;
+    // Insert here with several beats selected replaces them
+    const replace = mode === 'insert' && state.range && state.range.from !== state.range.to ? rangeBeats() : null;
     clearRange();
-    exec(opPaste(mode));
+    exec(opPaste(mode, replace));
     const rep = state.pasteReport;
     if (!rep.targets.length) { setStatus('The copied tracks have no matching track here.'); return; }
     const count = rep.targets.reduce((n, t) => n + t.part.voices[0].beats.length, 0);
@@ -1704,6 +1725,7 @@
     const msg = [one
       ? `Pasted ${plural(count, 'beat')}${clip.parts[0].trackIndex !== state.trackIndex ? ` from ${clip.parts[0].trackName}` : ''}.`
       : `Pasted ${plural(count, 'beat')} into ${plural(names.length, 'track')} (${names.join(', ')}).`];
+    if (replace) msg.push(`Replaced ${plural(replace.length, 'selected beat')}.`);
     if (rep.skipped) msg.push(`${plural(rep.skipped, 'copied track')} had no matching track here.`);
     const plan = rep.plans[0];
     if (plan) {
@@ -1760,6 +1782,8 @@
   const cutScope = popupMenu($('cutMenu'), document.querySelector('[data-cmd="cut"]'), { t: 'one', a: 'all' }, pickScope);
   function openPasteMenu() {
     if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
+    const many = state.range && state.range.from !== state.range.to;
+    $('pasteMenu').querySelector('[data-paste="insert"] span').textContent = many ? 'In place of the selected beats (I)' : 'Before the selected beat, in its bar (I)';
     pasteMenu.open();
   }
 
@@ -1939,7 +1963,7 @@
     if (cmd === 'hammer') return toggleHammer();
     if (cmd === 'undo') return undo();
     if (cmd === 'redo') return redo();
-    if (cmd === 'addbar') return exec(opAddBar());
+    if (cmd === 'addbar') { exec(opAddBar()); setStatus(`Added bar ${state.score.masterBars.length} at the end.`); return; }
     if (!state.sel) return;
     const beat = state.sel.beat;
     if (cmd === 'delnote') removeSelectedNote();
@@ -1979,7 +2003,12 @@
 
   // ---------- selection drawing ----------
 
-  api.postRenderFinished.on(() => drawSelection());
+  let keepScroll = null;
+  api.postRenderFinished.on(() => {
+    if (keepScroll !== null && state.editing) viewport.scrollTop = keepScroll;
+    keepScroll = null;
+    drawSelection();
+  });
 
   function drawSelection(scroll) {
     const box = $('selBox');
