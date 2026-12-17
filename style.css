@@ -434,11 +434,6 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 }
 .edit-hint span { flex: 1; }
 .edit-hint .icon-btn { width: 28px; height: 28px; font-size: 16px; }
-.fret-pad { display: none; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
-.fret-key { min-width: 36px; min-height: 36px; justify-content: center; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px), (pointer: coarse) {
-  .fret-pad { display: flex; }
-}
 
 
 
@@ -503,15 +498,9 @@ body.rail .toolbar select { flex: 1 1 0; min-width: 0; padding: 6px 4px; }
 body.rail .toolbar .status { flex: 1 0 100%; margin: 0; font-size: 12px; white-space: normal; }
 body.rail .drawer.right { order: 2; }
 body.rail .edit-row { flex-direction: column; align-items: stretch; }
-/* fret buttons in two rows (0-12, 13-24) instead of a scrolling strip */
-@media (max-width: 700px) {
-  .fret-pad { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; overflow: visible; }
-  .fret-key { min-width: 0; min-height: 32px; padding: 0; font-size: 13px; }
-}
-
 /* short screens (landscape phones): keep room for the score */
 @media (max-height: 500px) {
-  .edit-hint, .fret-pad { display: none !important; }
+  .edit-hint { display: none !important; }
   .topbar, .toolbar, .editbar, .player { padding-top: 3px; padding-bottom: 3px; }
   .song-artist { display: none; }
   .btn { padding: 4px 9px; }
@@ -579,9 +568,6 @@ body.rail .edit-row { flex-direction: column; align-items: stretch; }
 .paste-menu button { display: grid; gap: 2px; padding: 8px 12px; }
 .paste-menu button span { font-size: 12px; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-/* fret buttons only while the fretboard is hidden */
-body.fret-shown .fret-pad { display: none !important; }
 
 /* bar length pill for the bar being edited */
 .bar-badge {

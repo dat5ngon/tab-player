@@ -577,11 +577,7 @@
     api.settings.player.scrollMode = on ? AT.ScrollMode.Continuous : AT.ScrollMode.Off;
     api.updateSettings();
   });
-  // the fret buttons are the stand-in for the fretboard, so they show only while it is hidden
-  bindToggle('showFret', (on) => {
-    $('fretPanel').hidden = !on;
-    document.body.classList.toggle('fret-shown', on);
-  });
+  bindToggle('showFret', (on) => { $('fretPanel').hidden = !on; $('compactFret').hidden = !on; });
   // Compact fretboard (editing only): string buttons plus fret buttons instead of the drawn board,
   // remembered between visits; outside edit mode the drawn board shows
   const COMPACT_KEY = 'tabPlayerFretCompact';
@@ -984,24 +980,6 @@
     $('btnUndo').disabled = !state.undo.length;
     $('btnRedo').disabled = !state.redo.length;
   }
-
-  // Fret buttons 0-24 for touch screens (no keyboard to type a fret number)
-  function buildFretPad() {
-    const pad = $('fretPad');
-    for (let f = 0; f <= MAX_FRET; f++) {
-      const b = document.createElement('button');
-      b.className = 'btn small fret-key';
-      b.textContent = f;
-      b.setAttribute('aria-label', 'Fret ' + f);
-      b.addEventListener('click', () => {
-        if (!state.sel || !isStringed(currentStaff())) return;
-        exec(opSetFret(state.sel.beat, state.sel.string, f));
-        previewNote();
-      });
-      pad.appendChild(b);
-    }
-  }
-  buildFretPad();
 
   $('btnHintClose').onclick = () => {
     $('editHint').hidden = true;
