@@ -122,16 +122,15 @@
         <button class="info-btn" data-cmd="addbar" title="Add a bar at the end">+ Bar</button>
       </div>
       <div class="edit-actions">
-        <button class="btn small" data-cmd="prev" title="Previous beat (Left)" aria-label="Previous beat">&#9664;</button>
-        <button class="btn small" data-cmd="next" title="Next beat (Right)" aria-label="Next beat">&#9654;</button>
         <button class="btn small" data-cmd="delnote" title="Remove the selected note (Delete)" aria-label="Remove note"><span class="lbl">Remove note</span><span class="sym" aria-hidden="true">&#10005;</span></button>
         <button class="btn small" data-cmd="dur-" title="Make the beat longer, e.g. 1/8 to 1/4 (-)" aria-label="Longer"><span class="lbl">Longer</span><span class="sym" aria-hidden="true">&#8596;</span></button>
         <button class="btn small" data-cmd="dur+" title="Make the beat shorter, e.g. 1/4 to 1/8 (+)" aria-label="Shorter"><span class="lbl">Shorter</span><span class="sym" aria-hidden="true">&#8594;&#8592;</span></button>
+        <button class="btn small" data-cmd="triplet" title="Triplet: split the beat into three, or join a triplet back (T)" aria-label="Triplet"><span class="lbl">Triplet</span><span class="sym" aria-hidden="true">&#8968;3&#8969;</span></button>
         <button class="btn small" data-cmd="bend" id="btnBend" title="Bend the selected note (B)" aria-label="Bend" aria-haspopup="menu" aria-expanded="false" aria-controls="bendMenu"><span class="lbl">Bend</span><span class="sym" aria-hidden="true">&#10548;&#xFE0E;</span></button>
         <button class="btn small" data-cmd="slide" id="btnSlide" title="Slide on the selected note (S)" aria-label="Slide" aria-haspopup="menu" aria-expanded="false" aria-controls="slideMenu"><span class="lbl">Slide</span><span class="sym" aria-hidden="true">&#9585;</span></button>
         <button class="btn small toggle-btn" data-cmd="hammer" id="btnHammer" title="Hammer-on or pull-off to the next note on this string (H)" aria-label="Hammer-on or pull-off" aria-pressed="false"><span class="lbl">Hammer-on</span><span class="sym" aria-hidden="true">H</span></button>
         <button class="btn small" data-cmd="insert" title="Insert a rest after this beat (Insert)" aria-label="Insert beat"><span class="lbl">Insert beat</span><span class="sym" aria-hidden="true">+<span class="music-glyph">&#xE4E5;</span></span></button>
-        <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)" aria-label="Delete beat"><span class="lbl">Delete beat</span><span class="sym" aria-hidden="true">&minus;&#9833;</span></button>
+        <button class="btn small" data-cmd="delbeat" title="Delete this beat (Ctrl+Delete)" aria-label="Delete beat"><span class="lbl">Delete beat</span><span class="sym" aria-hidden="true">&minus;<span class="music-glyph">&#xE4E5;</span></span></button>
         <button class="btn small toggle-btn" data-cmd="copy" title="Copy the selected beats (Ctrl+C). Select several by dragging across the tab or Shift+click, or tap Copy, then the last beat." aria-label="Copy" aria-pressed="false"><span class="lbl">Copy</span><span class="sym" aria-hidden="true">&#10064;</span></button>
         <button class="btn small toggle-btn" data-cmd="cut" title="Cut the selected beats (Ctrl+X): copy them and take them out" aria-label="Cut" aria-pressed="false"><span class="lbl">Cut</span><span class="sym" aria-hidden="true">&#9986;&#xFE0E;</span></button>
         <button class="btn small" data-cmd="paste" id="btnPaste" title="Paste at the selected beat (Ctrl+V)" aria-label="Paste" aria-haspopup="menu" aria-expanded="false" aria-controls="pasteMenu" disabled><span class="lbl">Paste</span><span class="sym" aria-hidden="true">&#128203;</span></button>
@@ -244,6 +243,7 @@
           <dt>B</dt><dd>Bend the selected note: half or full, with bend, release, pre-bend</dd>
           <dt>S</dt><dd>Slide: to the next note, shift, in or out</dd>
           <dt>H</dt><dd>Hammer-on or pull-off to the next note on the string</dd>
+          <dt>T</dt><dd>Triplet: split the beat into three, or join the triplet back</dd>
           <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo</dd>
           <dt>Esc</dt><dd>Stop editing</dd>
         </dl>

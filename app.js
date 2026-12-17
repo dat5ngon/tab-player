@@ -1079,6 +1079,41 @@
     };
   }
 
+  // A plain beat becomes three triplet beats of the next shorter value in the same time (the first keeps
+  // its notes, the others are rests); a beat of a full three-beat triplet joins the group back into one.
+  function opTriplet(beat) {
+    const v = beat.voice;
+    const setTuplet = (b, on) => { b.tupletNumerator = on ? 3 : -1; b.tupletDenominator = on ? 2 : -1; };
+    if (beat.hasTuplet) {
+      const g = beat.tupletGroup && beat.tupletGroup.beats;
+      const group = g && g.length === 3 && g.every((b) => b.voice === v && b.tupletNumerator === 3 && b.duration === g[0].duration) ? g.slice() : null;
+      if (!group || group[0].duration === 1) {
+        // not a simple triplet: only this beat loses its tuplet
+        const old = [beat.tupletNumerator, beat.tupletDenominator];
+        return { do() { setTuplet(beat, false); }, undo() { beat.tupletNumerator = old[0]; beat.tupletDenominator = old[1]; } };
+      }
+      const [first, ...others] = group;
+      const idx = v.beats.indexOf(first);
+      const dur = first.duration;
+      return {
+        do() { v.beats.splice(idx + 1, 2); setTuplet(first, false); first.duration = dur / 2; relinkVoice(v); },
+        undo() { v.beats.splice(idx + 1, 0, ...others); setTuplet(first, true); first.duration = dur; relinkVoice(v); },
+        selectAfter: { beat: first },
+        selectUndo: { beat },
+      };
+    }
+    if (beat.duration >= 64) return null;
+    const dur = beat.duration;
+    const made = [new M.Beat(), new M.Beat()];
+    made.forEach((b) => { b.duration = dur * 2; setTuplet(b, true); });
+    return {
+      do() { beat.duration = dur * 2; setTuplet(beat, true); v.beats.splice(v.beats.indexOf(beat) + 1, 0, ...made); relinkVoice(v); },
+      undo() { v.beats.splice(v.beats.indexOf(made[0]), 2); beat.duration = dur; setTuplet(beat, false); relinkVoice(v); },
+      selectAfter: { beat },
+      selectUndo: { beat },
+    };
+  }
+
   function opAddBar() {
     const score = state.score;
     const last = score.masterBars[score.masterBars.length - 1];
@@ -1878,11 +1913,10 @@
     if (cmd === 'addbar') return exec(opAddBar());
     if (!state.sel) return;
     const beat = state.sel.beat;
-    if (cmd === 'prev') { if (beat.previousBeat) { selectBeat(beat.previousBeat, state.sel.string, true); collapseRange(); } }
-    else if (cmd === 'next') { if (beat.nextBeat) { selectBeat(beat.nextBeat, state.sel.string, true); collapseRange(); } }
-    else if (cmd === 'delnote') removeSelectedNote();
+    if (cmd === 'delnote') removeSelectedNote();
     else if (cmd === 'dur+') exec(opDuration(beat, true));
     else if (cmd === 'dur-') exec(opDuration(beat, false));
+    else if (cmd === 'triplet') exec(opTriplet(beat));
     else if (cmd === 'insert') exec(opInsertBeat(beat));
     else if (cmd === 'delbeat') { clearRange(); exec(opDeleteBeat(beat)); }
   }
@@ -1963,7 +1997,7 @@
     const note = noteOn(beat, string);
     const bar = beat.voice.bar;
     $('btnHammer').setAttribute('aria-pressed', String(!!(note && note.isHammerPullOrigin)));
-    const parts = ['Bar ' + (bar.index + 1), 'beat ' + (beat.index + 1), '1/' + beat.duration];
+    const parts = ['Bar ' + (bar.index + 1), 'beat ' + (beat.index + 1), '1/' + beat.duration + (beat.hasTuplet ? (beat.tupletNumerator === 3 && beat.tupletDenominator === 2 ? ' triplet' : ' ' + beat.tupletNumerator + ':' + beat.tupletDenominator) : '')];
     if (n) {
       const label = n - string + 1;
       const fx = note ? [bendName(note), ...slideKinds(note).map((k) => SLIDES[k].name), note.isHammerPullOrigin ? (note.hammerPullDestination && note.hammerPullDestination.fret < note.fret ? 'pull-off' : 'hammer-on') : ''].filter(Boolean) : [];
@@ -2080,6 +2114,7 @@
     if ((e.key === 'b' || e.key === 'B') && !ctrl) { e.preventDefault(); openBendMenu(); return; }
     if ((e.key === 's' || e.key === 'S') && !ctrl) { e.preventDefault(); openSlideMenu(); return; }
     if ((e.key === 'h' || e.key === 'H') && !ctrl) { e.preventDefault(); toggleHammer(); return; }
+    if ((e.key === 't' || e.key === 'T') && !ctrl) { e.preventDefault(); command('triplet'); return; }
     if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       const next = e.key === 'ArrowLeft' ? beat.previousBeat : beat.nextBeat;

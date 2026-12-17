@@ -20,6 +20,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
   - `+`/`-` shorter/longer note, `Insert` adds a rest after the beat, `Ctrl+Delete` deletes the beat, **+ Bar** (right of the beat info) appends a bar
   - **Bend** (`B`): pick **½ Half** or **Full**, then bend, bend and release, pre-bend or pre-bend and release (or no bend) on the selected note; changing the amount updates a bend already there
   - **Slide** (`S`): slide or shift slide to the next note on the string, slide in from below or above, slide out down or up (a note can have one slide in and one slide out)
+  - **Triplet** (`T`): splits the beat into three triplet beats in the same time (a 1/4 becomes three 1/8 triplets; the first keeps the notes), and on a triplet joins the three back into one beat
   - **Hammer-on** (`H`): hammer-on or pull-off to the next note on the same string, on or off
   - `Enter` plays the beat, `Ctrl+Z`/`Ctrl+Y` undo/redo; `?` (or Shortcuts) lists every shortcut
   - **Sounds**: the Mixer has a sound menu under each track (the 128 General MIDI instruments: guitars from nylon to distortion, pianos, basses, strings, brass, synths...). The choice is saved in the file; sound changes written inside the song to other instruments still apply. Drum tracks always use the drum kit
