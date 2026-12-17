@@ -963,6 +963,12 @@
     return true;
   }
 
+  // loadMidiForScore moves the playback cursor to the start of the song; while editing, put it back on
+  // the selected beat, so an edit in bar 1 does not look as if the note lost its selection
+  api.midiLoaded.on(() => {
+    if (state.editing && state.sel && state.sel.beat.voice) api.tickPosition = state.sel.beat.absolutePlaybackStart;
+  });
+
   function afterEdit(select) {
     if (state.playing) api.pause();
     state.score.finish(api.settings);
