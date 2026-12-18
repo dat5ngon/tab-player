@@ -115,8 +115,10 @@
     document.title = (on ? '* ' : '') + (state.score && state.score.title ? state.score.title + ' - ' : '') + 'Tab Player';
   }
 
-  // The Edit button turns into Save in edit mode; Done or E/Esc leave edit mode.
+  // In edit mode Edit turns into Save and Back into Cancel; E and Esc leave edit mode keeping changes.
   function updateEditButton() {
+    $('btnBack').setAttribute('aria-label', state.editing ? 'Cancel' : 'Back');
+    $('btnBack').title = state.editing ? 'Discard unsaved changes and stop editing' : 'Back to the start screen';
     const b = $('editToggle'), saving = !!state.editing;
     b.disabled = saving && !state.dirty;
     b.setAttribute('aria-label', saving ? 'Save' : 'Edit');
@@ -350,6 +352,7 @@
     state.score = score;
     state.undo = [];
     state.redo = [];
+    state.editMark = { n: 0, dirty: false };
     state.sel = null;
     clearRange();
     state.copyFrom = null;
@@ -714,6 +717,7 @@
 
   function setEditing(on) {
     if (!on && statusSel) setStatus('');
+    if (on && !state.editing) state.editMark = { n: state.undo.length, dirty: state.dirty };
     state.editing = on;
     quietScroll();
     updateEditButton();
@@ -874,7 +878,7 @@
       };
     }
     state.undo.push(op);
-    if (state.undo.length > 200) state.undo.shift();
+    if (state.undo.length > 200) { state.undo.shift(); if (state.editMark) state.editMark.n--; }
     state.redo = [];
     afterEdit(op.selectAfter);
   }
@@ -2007,7 +2011,46 @@
   });
 
   $('editToggle').onclick = () => { if (state.editing) saveToLibrary(); else setEditing(true); };
-  $('btnDone').onclick = () => setEditing(false);
+  $('btnBack').onclick = () => { if (state.editing) cancelEdit(); else goHome(); };
+
+  // Cancel: undo every change since editing started or the last save, then leave edit mode.
+  function cancelEdit() {
+    const mark = state.editMark || { n: state.undo.length, dirty: state.dirty };
+    const n = state.undo.length - Math.max(0, mark.n);
+    if (n > 0) {
+      if (busy()) return;
+      if (!window.confirm('Discard the changes you made since you started editing or last saved?')) return;
+      const undone = [];
+      for (let i = 0; i < n; i++) { const op = state.undo.pop(); op.undo(); undone.push(op); }
+      state.redo.push(...undone); // Redo brings them back, earliest first
+      afterEdit();
+      // still unsaved: never-saved New tabs, or older changes that fell off the undo list
+      setDirty(mark.n < 0 || mark.dirty || !!(state.lib && !state.lib.id));
+    }
+    setEditing(false);
+  }
+
+  // Back: close the file and show the start screen (asks first when there are unsaved changes).
+  function goHome() {
+    const untouched = state.lib && !state.lib.id && !state.undo.length && !state.redo.length; // a blank New tab
+    if (state.dirty && !untouched && !window.confirm('You have unsaved changes. Discard them?')) return;
+    api.stop();
+    if (state.editing) setEditing(false);
+    toggleDrawer('mixer', false);
+    clearRange();
+    state.score = null;
+    state.lib = null;
+    state.sel = null;
+    state.undo = [];
+    state.redo = [];
+    setDirty(false);
+    setStatus('');
+    $('songTitle').textContent = 'Tab Player';
+    $('songArtist').textContent = '';
+    $('empty').hidden = false;
+    document.body.classList.add('no-score');
+    renderRecent();
+  }
   $('btnHelp').onclick = () => $('helpDialog').showModal();
 
   // "More" menu (narrow screens): each item presses the button it stands for
@@ -2293,6 +2336,7 @@
       const rec = await window.TabLibrary.put(entry);
       state.lib = { id: rec.id, name: rec.name, edited: true };
       setDirty(false);
+      state.editMark = { n: state.undo.length, dirty: false }; // Cancel keeps what was saved
       setStatus('Saved to the library as ' + name);
       renderLibrary();
     } catch (e) {

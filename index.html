@@ -25,17 +25,18 @@
       <div class="song-artist" id="songArtist"></div>
     </div>
     <div class="top-actions">
+      <button class="btn score-only edit-btn" id="btnBack" title="Back to the start screen" aria-label="Back"><span class="view-only" aria-hidden="true"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em"><path d="M10 3 L5 8 L10 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="edit-label"> Back</span></span><span class="edit-only" aria-hidden="true"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em"><path d="M4 4 L12 12 M12 4 L4 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="edit-label"> Cancel</span></span></button>
       <button class="btn score-only edit-btn" id="editToggle" title="Edit notes (E)" aria-label="Edit"><span class="view-only" aria-hidden="true"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em"><path d="M10.5 2.5 L13.5 5.5 L5.5 13.5 L2 14 L2.5 10.5 Z M9 4 L12 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="edit-label"> Edit</span></span><span class="edit-only" aria-hidden="true"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em"><path d="M2.5 3.8 Q2.5 2.5 3.8 2.5 H11 L13.5 5 V12.2 Q13.5 13.5 12.2 13.5 H3.8 Q2.5 13.5 2.5 12.2 Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5 2.5 V5.5 H10 V2.5 M5 13.5 V9.5 H11 V13.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span class="edit-label"> Save</span></span></button>
-      <button class="btn primary" id="btnOpen" title="Open a Guitar Pro, MusicXML or alphaTex file">Open</button>
+      <button class="btn primary start-only" id="btnOpen" title="Open a Guitar Pro, MusicXML or alphaTex file">Open</button>
       <input type="file" id="fileInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.gp8,.xml,.musicxml,.mxl,.capx,.tex" hidden>
-      <button class="btn secondary" id="btnLink" title="Open a tab file from a link">Link</button>
-      <button class="btn secondary" id="btnNew" title="Start a blank tab">New</button>
+      <button class="btn secondary start-only" id="btnLink" title="Open a tab file from a link">Link</button>
+      <button class="btn secondary start-only" id="btnNew" title="Start a blank tab">New</button>
       <button class="btn score-only secondary" id="btnDownload" title="Download as a .gp file (Guitar Pro 7 and later)">Download .gp</button>
       <div class="more">
         <button class="btn more-btn" id="btnMore" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="More">&#8943;<span class="sr-only"> More</span></button>
         <div class="menu" id="moreMenu" role="menu" hidden>
-          <button role="menuitem" data-menu="btnLink">Open a link</button>
-          <button role="menuitem" data-menu="btnNew">New tab</button>
+          <button role="menuitem" class="start-only" data-menu="btnLink">Open a link</button>
+          <button role="menuitem" class="start-only" data-menu="btnNew">New tab</button>
           <button role="menuitem" class="score-only" data-menu="btnDownload">Download .gp</button>
           <button role="menuitem" data-menu="btnHelp">Keyboard shortcuts</button>
         </div>
@@ -120,7 +121,6 @@
         <span class="edit-info" id="editInfo" aria-live="polite">Click a note or beat in the tab</span>
         <span class="edit-status" id="editStatus" role="status" aria-live="polite" hidden></span>
         <button class="info-btn" data-cmd="addbar" title="Add a bar at the end">+ Bar</button>
-        <button class="info-btn" id="btnDone" title="Leave edit mode (E or Esc)">Done</button>
       </div>
       <div class="edit-actions">
         <button class="btn small" data-cmd="dur-" title="Make the beat longer, e.g. 1/8 to 1/4 (-)" aria-label="Longer"><span class="lbl">Longer</span><span class="sym" aria-hidden="true">&times;2</span></button>
