@@ -2537,7 +2537,7 @@
     $('recGo').disabled = true;
     try {
       const bytes = await file.arrayBuffer();
-      const res = await window.TabTranscribe.transcribe(bytes, { tuning: $('recTuning').value, num, den, bpm: bpm >= 40 && bpm <= 240 ? bpm : 0, title: baseName(file.name) }, (r, phase) => {
+      const res = await window.TabTranscribe.transcribe(bytes, { tuning: $('recTuning').value, num, den, bpm: bpm >= 40 && bpm <= 240 ? bpm : 0, chords: $('recChords').checked, title: baseName(file.name) }, (r, phase) => {
         if (run !== recRun) throw new Error('cancelled');
         recProgress(phase + (r ? ' ' + Math.round(r * 100) + '%' : '') + '...');
       });
@@ -2550,10 +2550,10 @@
       state.lib = { id: null, name: baseName(file.name) + '.gp', edited: true };
       showScore(score);
       setDirty(true);
-      const notes = [res.notes + ' notes in ' + res.bars + ' bars at ' + res.bpm + ' BPM'];
+      const notes = [res.notes + ' notes' + (res.chords ? ' and ' + res.chords + ' power chords' : '') + ' in ' + res.bars + ' bars at ' + res.bpm + ' BPM'];
       if (res.shifted) notes.push(res.shifted + ' moved an octave to fit the instrument');
       if (res.dropped) notes.push(res.dropped + ' out of range left out');
-      setStatus('Made a tab from the recording: ' + notes.join(', ') + '. Chords and strumming may be missing; check it and fix notes in Edit.');
+      setStatus('Made a tab from the recording: ' + notes.join(', ') + '. ' + (res.chords ? 'Chords are written as power chords on their root; ' : 'Chords may be missing; ') + 'check it and fix notes in Edit.');
     } catch (err) {
       if (run !== recRun || errText(err) === 'cancelled') return;
       const msg = err && err.name === 'EncodingError' ? 'This browser cannot read that recording. Try m4a, mp3 or wav.' : 'Could not make a tab: ' + errText(err);

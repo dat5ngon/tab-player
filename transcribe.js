@@ -1,6 +1,6 @@
-// Recording to tab: follows the strongest single pitch (YIN), groups it into notes, finds the tempo
-// and beat grid, picks frets for the chosen tuning and writes alphaTex. Runs in the browser; chords
-// are not separated, so strummed parts come out as gaps or single guessed notes.
+// Recording to tab: follows the strongest single pitch (YIN), groups it into notes, turns strums into
+// power chords on their root, finds the tempo and beat grid, picks frets for the chosen tuning and
+// writes alphaTex. Runs in the browser. Chord quality (major, minor, sevenths) is not detected.
 (function () {
   'use strict';
 
@@ -210,7 +210,122 @@
     return out;
   }
 
-  // Full run. opts: { tuning, num, den, bpm (0 = find), title }. progress(0..1, phase).
+  // ---------- chords ----------
+  // A strum spreads its energy over many pitch classes, a single note keeps most of it on its own
+  // pitch class and harmonics. The root is the pitch class that, with its fifth, holds the most
+  // energy: that is what a power chord sounds, and it also finds the root of most major and minor chords.
+
+  const CHORD_SPREAD = 0.36; // a strum when no pitch class holds this share of the energy
+  const CHORD_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = -2 * Math.PI / len, half = len >> 1;
+      for (let i = 0; i < n; i += len) {
+        for (let k = 0; k < half; k++) {
+          const c = Math.cos(ang * k), s = Math.sin(ang * k);
+          const a = i + k, b = a + half;
+          const vr = re[b] * c - im[b] * s, vi = re[b] * s + im[b] * c;
+          re[b] = re[a] - vr; im[b] = im[a] - vi;
+          re[a] += vr; im[a] += vi;
+        }
+      }
+    }
+  }
+
+  // Share of energy per pitch class (12 values, sum 1) from the spectral peaks between 65 and 1000 Hz.
+  function chroma(x, start, len) {
+    const N = 4096;
+    const n = Math.min(len, N, x.length - start);
+    if (n < 512) return null;
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < n; i++) re[i] = x[start + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)));
+    fft(re, im);
+    const k0 = Math.ceil(65 * N / SR), k1 = Math.floor(1000 * N / SR);
+    const mag = new Float64Array(k1 + 2);
+    let max = 0;
+    for (let k = k0 - 1; k <= k1 + 1; k++) { mag[k] = Math.hypot(re[k], im[k]); if (k >= k0 && k <= k1) max = Math.max(max, mag[k]); }
+    const c = new Array(12).fill(0);
+    let tot = 0;
+    for (let k = k0; k <= k1; k++) {
+      const m = mag[k];
+      if (m < 0.08 * max || m < mag[k - 1] || m < mag[k + 1]) continue;
+      const pc = ((Math.round(toMidi(k * SR / N)) % 12) + 12) % 12;
+      c[pc] += m; tot += m;
+    }
+    return tot ? c.map((v) => v / tot) : null;
+  }
+
+  // Strums { t, d, root, peak }: segments between plucks (found from loudness alone, so strums count
+  // even where the pitch tracker found nothing) whose energy is spread over many pitch classes.
+  function findChords(x, frames) {
+    const step = HOP / SR;
+    let maxRms = 0;
+    for (const f of frames) maxRms = Math.max(maxRms, f.rms);
+    const rise = (i) => {
+      if (frames[i].rms <= 0.1 * maxRms) return false;
+      let low = Infinity;
+      for (let j = 1; j <= 8 && i - j >= 0; j++) low = Math.min(low, frames[i - j].rms);
+      return frames[i].rms > 1.15 * low;
+    };
+    const onsets = [];
+    let last = -99, before = false;
+    for (let i = 0; i < frames.length; i++) {
+      const r = rise(i);
+      if (r && !before && i - last >= 6) { onsets.push(i); last = i; }
+      before = r;
+    }
+    const chords = [];
+    onsets.forEach((o, n) => {
+      let end = n + 1 < onsets.length ? onsets[n + 1] : frames.length;
+      for (let i = o + 4; i < end; i++) if (frames[i].rms < 0.06 * maxRms) { end = i; break; }
+      if (end - o < 6) return;
+      let peak = 0;
+      for (let i = o; i < end; i++) peak = Math.max(peak, frames[i].rms);
+      if (peak < 0.08 * maxRms) return;
+      const c = chroma(x, (o + 2) * HOP, (end - o - 2) * HOP + W); // skip the pick's click
+      if (!c || Math.max(...c) >= CHORD_SPREAD) return;
+      // root: the best major or minor triad (a power chord fits both); scoring root and fifth alone
+      // picked the third in chords that double it (E in C major)
+      let root = 0, best = -1;
+      for (let r = 0; r < 12; r++) {
+        const fifth = c[r] + c[(r + 7) % 12];
+        const s = fifth + Math.max(c[(r + 4) % 12], c[(r + 3) % 12]) + 0.2 * c[r];
+        if (s > best) { best = s; root = r; }
+      }
+      chords.push({ t: o * step, d: (end - o) * step, root, peak });
+    });
+    return chords;
+  }
+
+  // Root on one of the two lowest strings at the lowest fret, then the fifth and the octave on the
+  // next strings up (Drop D gives the one-finger shape). Bass gets the root alone.
+  function powerChord(root, open, bass) {
+    const n = open.length;
+    let low = null;
+    for (const s of [n - 1, n - 2]) {
+      const f = ((root - open[s]) % 12 + 12) % 12;
+      if (!low || f < low.f) low = { s, f };
+    }
+    const notes = [low];
+    if (bass) return notes;
+    const base = open[low.s] + low.f;
+    for (const [iv, s] of [[7, low.s - 1], [12, low.s - 2]]) {
+      if (s < 0) break;
+      const f = base + iv - open[s];
+      if (f >= 0 && f <= MAX_FRET) notes.push({ s, f });
+    }
+    return notes;
+  }
+
+  // Full run. opts: { tuning, num, den, bpm (0 = find), chords (default true), title }. progress(0..1, phase).
   async function transcribe(bytes, opts, progress) {
     const tun = TUNINGS[opts.tuning] || TUNINGS.standard;
     progress(0, 'Reading the recording');
@@ -219,7 +334,10 @@
     const fmax = Math.min(1400, hz(Math.max(...tun.open) + MAX_FRET + 2));
     const frames = await trackPitch(x, fmin, fmax, (r) => progress(r, 'Finding notes'));
     let notes = findNotes(frames);
-    if (!notes.length) return { error: 'No clear single notes were found in this recording.' };
+    const chords = opts.chords === false ? [] : findChords(x, frames);
+    // a strum replaces the single notes the pitch tracker heard inside it
+    if (chords.length) notes = notes.filter((n) => !chords.some((c) => n.t >= c.t - 0.03 && n.t < c.t + c.d));
+    if (!notes.length && !chords.length) return { error: 'No clear notes were found in this recording.' };
 
     // fit pitches to the instrument: one octave up or down when a note is out of range
     let shifted = 0, dropped = 0;
@@ -230,15 +348,18 @@
       if (n.m < lowest || n.m > highest) { dropped++; return false; }
       return true;
     });
-    if (!notes.length) return { error: 'The notes in this recording are outside the range of the chosen instrument.' };
+    if (!notes.length && !chords.length) return { error: 'The notes in this recording are outside the range of the chosen instrument.' };
 
-    const grid = findGrid(notes, opts.bpm);
+    // tempo from the single notes when there are enough: strums start less sharply
+    const grid = findGrid(notes.length >= 8 ? notes : notes.concat(chords).sort((a, b) => a.t - b.t), opts.bpm);
     const { p, ph, unit } = grid;
     const barSlots = Math.max(1, Math.round(opts.num * unit / opts.den));
     const beatSlots = Math.max(1, Math.round(unit / opts.den));
 
     // snap to the grid; a note lasts until the next one at most
-    let events = notes.map((n) => ({ k: Math.round((n.t - ph) / p), len: Math.max(1, Math.round(n.d / p)), m: n.m, w: n.peak * n.d }));
+    const snap = (n) => ({ k: Math.round((n.t - ph) / p), len: Math.max(1, Math.round(n.d / p)), w: n.peak * n.d });
+    let events = notes.map((n) => Object.assign(snap(n), { m: n.m }))
+      .concat(chords.map((c) => Object.assign(snap(c), { root: c.root })));
     events.sort((a, b) => a.k - b.k || b.w - a.w);
     events = events.filter((e, i) => !i || e.k !== events[i - 1].k); // one note per grid step: the loudest
     events.forEach((e, i) => { if (events[i + 1]) e.len = Math.max(1, Math.min(e.len, events[i + 1].k - e.k)); });
@@ -257,7 +378,18 @@
     const start = first - (((first - bestOff) % barSlots) + barSlots) % barSlots; // first bar's start slot
     events.forEach((e) => { e.k -= start; });
 
-    const frets = chooseFrets(events.map((e) => e.m), tun.open);
+    // single notes get a lowest-cost fret path; strums get a power chord shape and its name when it changes
+    const singles = events.filter((e) => e.root === undefined);
+    const path = chooseFrets(singles.map((e) => e.m), tun.open);
+    singles.forEach((e, i) => { e.notes = [path[i]]; });
+    let lastName = '';
+    for (const e of events) {
+      if (e.root === undefined) continue;
+      e.notes = powerChord(e.root, tun.open, tun.track === 'Bass');
+      const name = CHORD_NAMES[e.root] + (tun.track === 'Bass' ? '' : '5');
+      if (name !== lastName) e.name = name;
+      lastName = name;
+    }
     const totalSlots = Math.ceil((events[events.length - 1].k + events[events.length - 1].len) / barSlots) * barSlots;
     const bars = [];
     let ei = 0;
@@ -278,13 +410,17 @@
         }
       };
       while (ei < events.length && events[ei].k < b0 + barSlots) {
-        const e = events[ei], fr = frets[ei];
+        const e = events[ei];
         ei++;
         if (e.k > pos) rest(e.k - pos);
         const len = Math.min(e.len, b0 + barSlots - e.k);
         const parts = durationsFor(len, unit, true);
         const main = parts[0];
-        toks.push(fr.f + '.' + (fr.s + 1) + '.' + main.v + (main.dot ? ' {d}' : ''));
+        const ns = e.notes.map((nt) => nt.f + '.' + (nt.s + 1));
+        const fx = [];
+        if (main.dot) fx.push('d');
+        if (e.name) fx.push('ch "' + e.name + '"');
+        toks.push((ns.length > 1 ? '(' + ns.join(' ') + ')' : ns[0]) + '.' + main.v + (fx.length ? ' {' + fx.join(' ') + '}' : ''));
         pos = e.k + main.size;
         if (len - main.size > 0) rest(len - main.size);
       }
@@ -306,7 +442,8 @@
       '\\ts ' + opts.num + ' ' + opts.den,
       bars.join(' | ') + ' |',
     ].join('\n');
-    return { tex, bpm: bpmOut, notes: events.length, bars: bars.length, shifted, dropped, seconds: x.length / SR };
+    const nChords = events.filter((e) => e.root !== undefined).length;
+    return { tex, bpm: bpmOut, notes: events.length - nChords, chords: nChords, bars: bars.length, shifted, dropped, seconds: x.length / SR };
   }
 
   window.TabTranscribe = { TUNINGS, transcribe };

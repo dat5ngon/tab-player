@@ -356,6 +356,8 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 .rec-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-top: 14px; }
 .rec-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); margin: 0; }
 .rec-grid select, .rec-grid input { font-size: 14px; padding: 6px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+.rec-check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 14px 0 0; cursor: pointer; }
+.rec-check input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
 .rec-progress { font-size: 14px; min-height: 1.3em; margin: 12px 0 6px; color: var(--muted); }
 .rec-progress.error { color: var(--danger); }
 @media (max-width: 520px) { .rec-grid { grid-template-columns: 1fr 1fr; } .rec-grid label:first-child { grid-column: 1 / -1; } }

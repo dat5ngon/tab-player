@@ -238,7 +238,7 @@
   <dialog id="recDialog" aria-labelledby="recTitle">
     <form method="dialog" id="recForm">
       <h2 id="recTitle">Tab from a recording</h2>
-      <p class="hint">Single notes, such as a riff or a melody, work best. Chords and strumming come out as gaps or guesses, so check the tab afterwards. The recording stays on this device.</p>
+      <p class="hint">Riffs and melodies work best. Strummed chords can become power chords on their root note (major or minor is not detected), so check the tab afterwards. The recording stays on this device.</p>
       <label for="recFile" id="recFileLabel">Recording (m4a, mp3, wav, ogg)</label>
       <input type="file" id="recFile" accept="audio/*,.m4a,.mp3,.wav,.ogg,.flac,.aac,.opus">
       <p class="rec-picked" id="recPicked" hidden></p>
@@ -247,6 +247,7 @@
         <label>Time<select id="recTime"><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="6/8">6/8</option></select></label>
         <label>Tempo (BPM)<input type="number" id="recBpm" min="40" max="240" step="1" placeholder="Find it"></label>
       </div>
+      <label class="rec-check"><input type="checkbox" id="recChords" checked> Write strummed chords as power chords</label>
       <p class="rec-progress" id="recProgress" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
         <button type="button" class="btn" id="recCancel">Cancel</button>
