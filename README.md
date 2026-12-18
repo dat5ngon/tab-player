@@ -1,5 +1,7 @@
 # Guitar Tab Editor
 
+How to use every screen, control and shortcut: [UI-GUIDE.md](UI-GUIDE.md).
+
 Play and edit guitar tabs in the browser, with a fretboard that shows the notes being played or edited.
 
 ## Features

@@ -4,6 +4,8 @@ The app was called Tab Player until Dec 18, 2026; the user renamed it because "t
 
 ## Overview
 
+`UI-GUIDE.md` describes the whole UI for users and AI agents (controls, ids, shortcuts, messages); update it with every UI change.
+
 Static web app (HTML/CSS/JS, no build) that plays and edits Guitar Pro tabs with alphaTab and shows a fretboard for the current or selected beat. Files live in the browser's IndexedDB.
 
 ## Architecture
