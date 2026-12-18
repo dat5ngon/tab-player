@@ -2496,12 +2496,12 @@
     }
   }
 
-  // a short built-in song with five tracks and lyrics; not added to the library until saved
+  // a short built-in guitar riff in Drop D; not added to the library until saved
   async function openDemo() {
     try {
-      const res = await fetch('demo/che-dau-den.gp');
+      const res = await fetch('demo/new-riff-in-d.gp');
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      openBytes(await res.arrayBuffer(), { id: null, name: 'Chè đậu đen (demo).gp', edited: false });
+      openBytes(await res.arrayBuffer(), { id: null, name: 'New riff in D (demo).gp', edited: false });
     } catch (e) {
       setStatus('Could not open the demo song: ' + errText(e), true);
     }
