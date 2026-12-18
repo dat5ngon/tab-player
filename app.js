@@ -2537,7 +2537,7 @@
     $('recGo').disabled = true;
     try {
       const bytes = await file.arrayBuffer();
-      const res = await window.TabTranscribe.transcribe(bytes, { tuning: $('recTuning').value, num, den, bpm: bpm >= 40 && bpm <= 240 ? bpm : 0, chords: $('recChords').checked, title: baseName(file.name) }, (r, phase) => {
+      const res = await window.TabTranscribe.transcribe(bytes, { tuning: $('recTuning').value, num, den, bpm: bpm >= 40 && bpm <= 240 ? bpm : 0, chords: $('recChords').checked, low: $('recLow').value, title: baseName(file.name) }, (r, phase) => {
         if (run !== recRun) throw new Error('cancelled');
         recProgress(phase + (r ? ' ' + Math.round(r * 100) + '%' : '') + '...');
       });
@@ -2551,6 +2551,8 @@
       showScore(score);
       setDirty(true);
       const notes = [res.notes + ' notes' + (res.chords ? ' and ' + res.chords + ' power chords' : '') + ' in ' + res.bars + ' bars at ' + res.bpm + ' BPM'];
+      if (res.transposed) notes.push('transposed up ' + res.transposed + ' semitone' + (res.transposed > 1 ? 's' : '') + ' so the lowest note fits');
+      if (res.bassNotes) notes.push(res.bassNotes + ' low notes on a bass track');
       if (res.shifted) notes.push(res.shifted + ' moved an octave to fit the instrument');
       if (res.dropped) notes.push(res.dropped + ' out of range left out');
       setStatus('Made a tab from the recording: ' + notes.join(', ') + '. ' + (res.chords ? 'Chords are written as power chords on their root; ' : 'Chords may be missing; ') + 'check it and fix notes in Edit.');

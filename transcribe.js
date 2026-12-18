@@ -263,6 +263,22 @@
     return tot ? c.map((v) => v / tot) : null;
   }
 
+  // How strong the spectrum is at frequency f (best bin within a quarter tone), relative to its
+  // strongest peak between 50 and 1000 Hz. A chord can make the pitch tracker report a common
+  // fundamental below it that nobody played; that pitch has no energy of its own.
+  function energyAt(x, start, len, f) {
+    const N = 4096;
+    const n = Math.min(len, N, x.length - start);
+    if (n < 512) return 1;
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < n; i++) re[i] = x[start + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)));
+    fft(re, im);
+    let max = 0, at = 0;
+    for (let k = Math.ceil(50 * N / SR); k <= Math.floor(1000 * N / SR); k++) max = Math.max(max, Math.hypot(re[k], im[k]));
+    for (let k = Math.floor(f * 0.97 * N / SR); k <= Math.ceil(f * 1.03 * N / SR); k++) at = Math.max(at, Math.hypot(re[k], im[k]));
+    return max ? at / max : 1;
+  }
+
   // Strums { t, d, root, peak }: segments between plucks (found from loudness alone, so strums count
   // even where the pitch tracker found nothing) whose energy is spread over many pitch classes.
   function findChords(x, frames) {
@@ -325,12 +341,12 @@
     return notes;
   }
 
-  // Full run. opts: { tuning, num, den, bpm (0 = find), chords (default true), title }. progress(0..1, phase).
+  // Full run. opts: { tuning, num, den, bpm (0 = find), chords (default true), low ('transpose' | 'bass'), title }. progress(0..1, phase).
   async function transcribe(bytes, opts, progress) {
     const tun = TUNINGS[opts.tuning] || TUNINGS.standard;
     progress(0, 'Reading the recording');
     const x = await decode(bytes);
-    const fmin = hz(Math.min(...tun.open) - 2);
+    const fmin = hz(Math.min(...tun.open) - 5); // a little below the lowest string, so those notes can be moved
     const fmax = Math.min(1400, hz(Math.max(...tun.open) + MAX_FRET + 2));
     const frames = await trackPitch(x, fmin, fmax, (r) => progress(r, 'Finding notes'));
     let notes = findNotes(frames);
@@ -339,49 +355,84 @@
     if (chords.length) notes = notes.filter((n) => !chords.some((c) => n.t >= c.t - 0.03 && n.t < c.t + c.d));
     if (!notes.length && !chords.length) return { error: 'No clear notes were found in this recording.' };
 
-    // fit pitches to the instrument: one octave up or down when a note is out of range
-    let shifted = 0, dropped = 0;
+    // Notes below the lowest string: transpose the whole song up until the lowest note fits (default),
+    // or move those notes to a bass track. The lowest note is taken at the 3rd percentile, so a few
+    // stray low readings (octave errors) do not decide the key; they get the octave fix below.
+    const BASS = TUNINGS.bass;
     const lowest = Math.min(...tun.open), highest = Math.max(...tun.open) + MAX_FRET;
+    // a low reading with almost no energy at its own frequency is a chord's phantom fundamental
+    // (measured: 0.001 for phantoms, 0.026 to 0.27 for real low Ds through a phone microphone)
+    for (const n of notes) {
+      if (n.m < lowest && energyAt(x, Math.round(n.t * SR), Math.round(n.d * SR), hz(n.m)) < 0.01) n.m += 12;
+    }
+    let transposed = 0, bassNotes = [];
+    if (notes.some((n) => n.m < lowest)) {
+      if (opts.low === 'bass' && tun.track !== 'Bass') {
+        const bLow = Math.min(...BASS.open), bHigh = Math.max(...BASS.open) + MAX_FRET;
+        bassNotes = notes.filter((n) => n.m < lowest)
+          .map((n) => Object.assign({}, n, { m: n.m < bLow ? n.m + 12 : n.m }))
+          .filter((n) => n.m >= bLow && n.m <= bHigh);
+        notes = notes.filter((n) => n.m >= lowest);
+      } else {
+        const sorted = notes.map((n) => n.m).sort((a, b) => a - b);
+        transposed = Math.max(0, Math.min(11, lowest - sorted[Math.floor(sorted.length * 0.03)]));
+        if (transposed) {
+          notes.forEach((n) => { n.m += transposed; });
+          chords.forEach((c) => { c.root = (c.root + transposed) % 12; });
+        }
+      }
+    }
+
+    // what still does not fit: one octave up or down, else left out
+    let shifted = 0, dropped = 0;
     notes = notes.filter((n) => {
       if (n.m < lowest && n.m + 12 <= highest) { n.m += 12; shifted++; }
       else if (n.m > highest && n.m - 12 >= lowest) { n.m -= 12; shifted++; }
       if (n.m < lowest || n.m > highest) { dropped++; return false; }
       return true;
     });
-    if (!notes.length && !chords.length) return { error: 'The notes in this recording are outside the range of the chosen instrument.' };
+    if (!notes.length && !chords.length && !bassNotes.length) return { error: 'The notes in this recording are outside the range of the chosen instrument.' };
 
     // tempo from the single notes when there are enough: strums start less sharply
-    const grid = findGrid(notes.length >= 8 ? notes : notes.concat(chords).sort((a, b) => a.t - b.t), opts.bpm);
+    const singleNotes = notes.concat(bassNotes).sort((a, b) => a.t - b.t);
+    const grid = findGrid(singleNotes.length >= 8 ? singleNotes : singleNotes.concat(chords).sort((a, b) => a.t - b.t), opts.bpm);
     const { p, ph, unit } = grid;
     const barSlots = Math.max(1, Math.round(opts.num * unit / opts.den));
     const beatSlots = Math.max(1, Math.round(unit / opts.den));
 
-    // snap to the grid; a note lasts until the next one at most
+    // snap to the grid; per track one note per grid step (the loudest), lasting until the next one at most
     const snap = (n) => ({ k: Math.round((n.t - ph) / p), len: Math.max(1, Math.round(n.d / p)), w: n.peak * n.d });
-    let events = notes.map((n) => Object.assign(snap(n), { m: n.m }))
-      .concat(chords.map((c) => Object.assign(snap(c), { root: c.root })));
-    events.sort((a, b) => a.k - b.k || b.w - a.w);
-    events = events.filter((e, i) => !i || e.k !== events[i - 1].k); // one note per grid step: the loudest
-    events.forEach((e, i) => { if (events[i + 1]) e.len = Math.max(1, Math.min(e.len, events[i + 1].k - e.k)); });
+    const tidy = (list) => {
+      list.sort((a, b) => a.k - b.k || b.w - a.w);
+      const out = list.filter((e, i) => !i || e.k !== list[i - 1].k);
+      out.forEach((e, i) => { if (out[i + 1]) e.len = Math.max(1, Math.min(e.len, out[i + 1].k - e.k)); });
+      return out;
+    };
+    const events = tidy(notes.map((n) => Object.assign(snap(n), { m: n.m }))
+      .concat(chords.map((c) => Object.assign(snap(c), { root: c.root }))));
+    const bassEvents = tidy(bassNotes.map((n) => Object.assign(snap(n), { m: n.m })));
+    const all = events.concat(bassEvents);
 
     // where bar 1 starts: the offset that puts the strongest notes on downbeats and beats
     let bestOff = 0, bestScore = -1;
     for (let off = 0; off < barSlots; off++) {
       let sc = 0;
-      for (const e of events) {
+      for (const e of all) {
         const r = ((e.k - off) % barSlots + barSlots) % barSlots;
         sc += e.w * (r === 0 ? 2 : r % beatSlots === 0 ? 1 : 0);
       }
       if (sc > bestScore) { bestScore = sc; bestOff = off; }
     }
-    const first = events[0].k;
+    const first = Math.min(...all.map((e) => e.k));
     const start = first - (((first - bestOff) % barSlots) + barSlots) % barSlots; // first bar's start slot
-    events.forEach((e) => { e.k -= start; });
+    all.forEach((e) => { e.k -= start; });
 
     // single notes get a lowest-cost fret path; strums get a power chord shape and its name when it changes
     const singles = events.filter((e) => e.root === undefined);
     const path = chooseFrets(singles.map((e) => e.m), tun.open);
     singles.forEach((e, i) => { e.notes = [path[i]]; });
+    const bassPath = chooseFrets(bassEvents.map((e) => e.m), BASS.open);
+    bassEvents.forEach((e, i) => { e.notes = [bassPath[i]]; });
     let lastName = '';
     for (const e of events) {
       if (e.root === undefined) continue;
@@ -390,49 +441,54 @@
       if (name !== lastName) e.name = name;
       lastName = name;
     }
-    const totalSlots = Math.ceil((events[events.length - 1].k + events[events.length - 1].len) / barSlots) * barSlots;
-    const bars = [];
-    let ei = 0;
-    for (let b0 = 0; b0 < totalSlots; b0 += barSlots) {
-      const toks = [];
-      let pos = b0;
-      const rest = (len) => {
-        // rests: the largest value that fits and starts on a multiple of its size
-        let left = len;
-        while (left > 0) {
-          let size = 1;
-          for (let s = barSlots; s >= 1; s--) {
-            if (s > left || !Number.isInteger(unit / s) || unit / s > 32 || ((pos - b0) % s)) continue;
-            size = s; break;
+
+    const totalSlots = Math.ceil(Math.max(...all.map((e) => e.k + e.len)) / barSlots) * barSlots;
+    const barsOf = (list) => {
+      const bars = [];
+      let ei = 0;
+      for (let b0 = 0; b0 < totalSlots; b0 += barSlots) {
+        const toks = [];
+        let pos = b0;
+        const rest = (len) => {
+          // rests: the largest value that fits and starts on a multiple of its size
+          let left = len;
+          while (left > 0) {
+            let size = 1;
+            for (let s = barSlots; s >= 1; s--) {
+              if (s > left || !Number.isInteger(unit / s) || unit / s > 32 || ((pos - b0) % s)) continue;
+              size = s; break;
+            }
+            toks.push('r.' + (unit / size));
+            pos += size; left -= size;
           }
-          toks.push('r.' + (unit / size));
-          pos += size; left -= size;
+        };
+        while (ei < list.length && list[ei].k < b0 + barSlots) {
+          const e = list[ei];
+          ei++;
+          if (e.k > pos) rest(e.k - pos);
+          const len = Math.min(e.len, b0 + barSlots - e.k);
+          const main = durationsFor(len, unit, true)[0];
+          const ns = e.notes.map((nt) => nt.f + '.' + (nt.s + 1));
+          const fx = [];
+          if (main.dot) fx.push('d');
+          if (e.name) fx.push('ch "' + e.name + '"');
+          toks.push((ns.length > 1 ? '(' + ns.join(' ') + ')' : ns[0]) + '.' + main.v + (fx.length ? ' {' + fx.join(' ') + '}' : ''));
+          pos = e.k + main.size;
+          if (len - main.size > 0) rest(len - main.size);
         }
-      };
-      while (ei < events.length && events[ei].k < b0 + barSlots) {
-        const e = events[ei];
-        ei++;
-        if (e.k > pos) rest(e.k - pos);
-        const len = Math.min(e.len, b0 + barSlots - e.k);
-        const parts = durationsFor(len, unit, true);
-        const main = parts[0];
-        const ns = e.notes.map((nt) => nt.f + '.' + (nt.s + 1));
-        const fx = [];
-        if (main.dot) fx.push('d');
-        if (e.name) fx.push('ch "' + e.name + '"');
-        toks.push((ns.length > 1 ? '(' + ns.join(' ') + ')' : ns[0]) + '.' + main.v + (fx.length ? ' {' + fx.join(' ') + '}' : ''));
-        pos = e.k + main.size;
-        if (len - main.size > 0) rest(len - main.size);
+        if (pos < b0 + barSlots) rest(b0 + barSlots - pos);
+        bars.push(toks.join(' '));
       }
-      if (pos < b0 + barSlots) rest(b0 + barSlots - pos);
-      bars.push(toks.join(' '));
-    }
+      return bars;
+    };
+    const bars = barsOf(events);
 
     const bpmOut = Math.round(60 / (p * unit / 4));
     const title = String(opts.title || 'Recording').replace(/["\\\r\n]/g, '').slice(0, 80) || 'Recording';
-    const tex = [
+    const sub = 'Transcribed from a recording' + (transposed ? ', ' + transposed + ' semitone' + (transposed > 1 ? 's' : '') + ' higher' : '');
+    const lines = [
       '\\title "' + title + '"',
-      '\\subtitle "Transcribed from a recording"',
+      '\\subtitle "' + sub + '"',
       '\\tempo ' + bpmOut,
       '.',
       '\\track "' + tun.track + '"',
@@ -440,10 +496,15 @@
       '\\instrument ' + tun.program,
       '\\tuning ' + tun.open.map(noteName).join(' '),
       '\\ts ' + opts.num + ' ' + opts.den,
-      bars.join(' | ') + ' |',
-    ].join('\n');
-    const nChords = events.filter((e) => e.root !== undefined).length;
-    return { tex, bpm: bpmOut, notes: events.length - nChords, chords: nChords, bars: bars.length, shifted, dropped, seconds: x.length / SR };
+      ':4 ' + bars.join(' | ') + ' |',
+    ];
+    if (bassEvents.length) {
+      lines.push('\\track "Bass"', '\\staff {tabs}', '\\instrument ' + BASS.program,
+        // ':4' ends the tuning list: a track starting with a rest such as 'r.2' right after \tuning fails to parse
+        '\\tuning ' + BASS.open.map(noteName).join(' '), ':4 ' + barsOf(bassEvents).join(' | ') + ' |');
+    }
+    const tex = lines.join('\n');    const nChords = events.filter((e) => e.root !== undefined).length;
+    return { tex, bpm: bpmOut, notes: events.length - nChords, chords: nChords, bassNotes: bassEvents.length, transposed, bars: bars.length, shifted, dropped, seconds: x.length / SR };
   }
 
   window.TabTranscribe = { TUNINGS, transcribe };
