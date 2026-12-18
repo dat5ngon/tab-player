@@ -17,7 +17,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
 - **Edit** (the pencil in the top bar, or press `E`; in edit mode it becomes **Save**, and **Back** becomes **Cancel**, which drops the changes since you started editing or last saved; `E` or `Esc` leave edit mode keeping them). With a file open, **Back** returns to the start screen, where Open, Link and New are: click a note or beat in the tab, then:
   - click the fretboard to put a note on that string and fret; click the same note again (or right-click) to remove it
   - type a fret number (`0`-`24`), `Delete` removes the note; on phones and touch screens, the Compact fretboard's fret buttons replace typing
-  - the edit bar has buttons for every action (previous/next beat, Remove note, Longer/Shorter, insert/delete beat, add bar, copy/cut/paste, undo/redo)
+  - the edit bar has buttons for every action (Longer/Shorter, triplet, bend, slide, hammer-on, insert/delete beat, Remove note, copy/cut/paste, record, undo/redo; + Bar sits in the bar line); with several beats selected, Remove note (Delete) clears their notes and Delete beat (Ctrl+Delete) removes the beats
   - the arrow keys always move the selection (beats and strings), also after clicking the fretboard
   - `Up`/`Down` change string, `Left`/`Right` move between beats
   - `+`/`-` shorter/longer note, `Insert` adds a rest after the beat, `Ctrl+Delete` deletes the beat, **+ Bar** (right of the beat info) appends a bar

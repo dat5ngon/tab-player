@@ -839,8 +839,36 @@
     return noteOn(beat, string) || (beat.notes.length === 1 ? beat.notes[0] : null);
   }
 
+  // several beats selected (drag, Shift+click, Shift+arrows): Remove note and Delete beat act on all of them
+  function selectedBeats() {
+    return state.range && state.range.from !== state.range.to ? rangeBeats() : null;
+  }
+
+  // every note of the beats goes; the beats stay as rests, so the timing is kept. A note after the
+  // selection that was tied to a removed one loses its tie (undo gives it back).
+  function opClearNotes(beats) {
+    const gone = beats.map((b) => ({ beat: b, notes: b.notes.slice() })).filter((x) => x.notes.length);
+    if (!gone.length) return null;
+    const removed = new Set(gone.flatMap((x) => x.notes));
+    const untie = [...removed].map((n) => n.tieDestination).filter((d) => d && !removed.has(d));
+    return {
+      do() { gone.forEach((x) => x.notes.forEach((n) => x.beat.removeNote(n))); untie.forEach((d) => { d.isTieDestination = false; }); },
+      undo() { gone.forEach((x) => x.notes.forEach((n) => x.beat.addNote(n))); untie.forEach((d) => { d.isTieDestination = true; }); },
+      selectAfter: { beat: beats[0] },
+      selectUndo: { beat: beats[0] },
+    };
+  }
+
   function removeSelectedNote() {
     if (!state.sel) return;
+    const many = selectedBeats();
+    if (many) {
+      const count = many.reduce((n, b) => n + b.notes.length, 0);
+      if (!count) { setStatus('The selected beats have no notes to remove.'); return; }
+      exec(opClearNotes(many));
+      setStatus(`Removed ${plural(count, 'note')} from ${plural(many.length, 'beat')}.`);
+      return;
+    }
     const n = noteToRemove(state.sel.beat, state.sel.string);
     if (!n) { setStatus('There is no note to remove on this beat.'); return; }
     state.sel.string = n.string;
@@ -2007,7 +2035,12 @@
     else if (cmd === 'dur-') exec(opDuration(beat, false));
     else if (cmd === 'triplet') exec(opTriplet(beat));
     else if (cmd === 'insert') exec(opInsertBeat(beat));
-    else if (cmd === 'delbeat') { clearRange(); exec(opDeleteBeat(beat)); }
+    else if (cmd === 'delbeat') {
+      const many = selectedBeats();
+      if (many) { exec(opCutBeats(many, many)); setStatus(`Deleted ${plural(many.length, 'beat')}.`); return; }
+      clearRange();
+      exec(opDeleteBeat(beat));
+    }
   }
 
   document.querySelectorAll('[data-cmd]').forEach((b) => {
