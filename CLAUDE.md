@@ -17,7 +17,7 @@ sync.js       -- window.TabSync: backup/restore through a hidden ../safe-place/ 
 transcribe.js -- window.TabTranscribe: recording to alphaTex (single-note pitch tracking, strums as power chords, tempo, frets)
 app.js        -- alphaTab API, loading, player, fretboard sync, edit ops + undo, selection overlay, save/download
 sw.js         -- cache-first app shell
-demo/         -- new-riff-in-d.gp, the start screen's demo song (one guitar in Drop D, transcribed from the user's recording)
+demo/         -- new-riff-in-d.gp, the start screen's demo song (one guitar in Drop D, transcribed from the user's recording: the riff twice, then as power chords with chord names, as the converter read the strummed part)
 vendor/alphatab -- alphaTab 1.9.0 UMD build (alphaTab.min.js), Bravura font, sonivox.sf2
 ```
 
