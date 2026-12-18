@@ -593,8 +593,8 @@
   if (localStorage.getItem(COMPACT_KEY)) $('compactFret').setAttribute('aria-pressed', 'true');
 
   // ---------- portrait phone layout ----------
-  // On portrait phones the player becomes a vertical rail right of the score, and the toolbar (Edit,
-  // the edit actions moved in from the edit bar, track, mixer, view, zoom) takes the player's place
+  // On portrait phones the player becomes a vertical rail right of the score, and the toolbar (the
+  // edit actions moved in from the edit bar, track, mixer, view, zoom) takes the player's place
   // at the bottom. The fretboard stays horizontal.
 
   const portraitPhone = window.matchMedia('(orientation: portrait) and (max-width: 700px)');

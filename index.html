@@ -20,9 +20,12 @@
     <button class="btn lib-btn" id="btnLibrary" title="Your saved and opened tabs" aria-label="Library" aria-expanded="false" aria-controls="library">
       <span aria-hidden="true">&#9776;</span><span class="lib-label" aria-hidden="true"> Library</span>
     </button>
+    <div class="song-wrap">
     <div class="song">
       <div class="song-title"><span id="songTitle">Tab Player</span> <span class="dirty" id="dirtyMark" hidden><span aria-hidden="true">&#9679;</span> Unsaved</span></div>
       <div class="song-artist" id="songArtist"></div>
+    </div>
+    <button class="btn toggle-btn score-only edit-btn" id="editToggle" aria-pressed="false" title="Edit notes (E)" aria-label="Edit"><span aria-hidden="true"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em"><path d="M10.5 2.5 L13.5 5.5 L5.5 13.5 L2 14 L2.5 10.5 Z M9 4 L12 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg></span><span class="edit-label" aria-hidden="true"> Edit</span></button>
     </div>
     <div class="top-actions">
       <button class="btn primary" id="btnOpen" title="Open a Guitar Pro, MusicXML or alphaTex file">Open</button>
@@ -58,7 +61,6 @@
       <option value="1.2">120%</option>
       <option value="1.5">150%</option>
     </select>
-    <button class="btn small toggle-btn" id="editToggle" aria-pressed="false" title="Edit notes (E)">Edit</button>
     <button class="btn small" id="btnHelp" title="Keyboard shortcuts (?)" aria-haspopup="dialog">Shortcuts</button>
     <span class="status" id="status" role="status" aria-live="polite"></span>
   </div>
