@@ -719,6 +719,7 @@
 
   function setEditing(on) {
     if (!on && statusSel) setStatus('');
+    if (!on && mic.rec && !recDialog.open) { mic.discard = true; stopMic(); $('btnRecord').setAttribute('aria-pressed', 'false'); }
     if (on && !state.editing) state.editMark = { n: state.undo.length, dirty: state.dirty };
     state.editing = on;
     quietScroll();
@@ -1995,6 +1996,7 @@
     if (cmd === 'bend') return $('bendMenu').hidden ? openBendMenu() : bendMenu.close();
     if (cmd === 'slide') return $('slideMenu').hidden ? openSlideMenu() : slideMenu.close();
     if (cmd === 'hammer') return toggleHammer();
+    if (cmd === 'record') return recordCommand();
     if (cmd === 'undo') return undo();
     if (cmd === 'redo') return redo();
     if (cmd === 'addbar') { exec(opAddBar()); setStatus(`Added bar ${state.score.masterBars.length} at the end.`); return; }
@@ -2522,9 +2524,145 @@
     recDialog.showModal();
   }
 
-  $('recFile').onchange = () => { recPending = $('recFile').files[0] || null; recProgress(''); };
+  $('recFile').onchange = () => { recPending = $('recFile').files[0] || null; $('recPicked').hidden = true; recProgress(''); };
   $('recCancel').onclick = () => { recRun++; recDialog.close(); };
-  recDialog.addEventListener('close', () => { recRun++; });
+  recDialog.addEventListener('close', () => { recRun++; if (mic.rec) { mic.discard = true; stopMic(); } });
+
+  // ---------- microphone ----------
+  // MediaRecorder in the browser's own format (webm/opus, or mp4/aac on Safari); decodeAudioData reads
+  // it back. Echo cancellation, noise suppression and auto gain are off: they distort instruments.
+  const mic = { rec: null, timer: 0, started: 0, discard: false };
+  const MIC_MAX = 300;
+  const fmtSecs = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+  async function startMic(onTick, onStop) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) throw new Error('This browser cannot record from the microphone.');
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const rec = new MediaRecorder(stream);
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      clearInterval(mic.timer);
+      const secs = (Date.now() - mic.started) / 1000;
+      mic.rec = null;
+      if (mic.discard) { mic.discard = false; return; }
+      onStop(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), secs);
+    };
+    mic.rec = rec;
+    mic.discard = false;
+    mic.started = Date.now();
+    rec.start(250);
+    mic.timer = setInterval(() => {
+      const s = (Date.now() - mic.started) / 1000;
+      onTick(s);
+      if (s >= MIC_MAX) stopMic();
+    }, 250);
+  }
+
+  function stopMic() {
+    if (mic.rec && mic.rec.state !== 'inactive') mic.rec.stop();
+  }
+
+  function micError(e) {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'Microphone access was blocked. Allow it for this site in the browser settings, then try again.';
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No microphone was found.';
+    return 'Could not record: ' + errText(e);
+  }
+
+  // in the dialog: the recording becomes the picked file
+  $('recMic').onclick = async () => {
+    if (mic.rec) { stopMic(); return; }
+    recProgress('');
+    try {
+      await startMic((s) => { $('recMicLabel').textContent = 'Stop ' + fmtSecs(s); }, (blob, secs) => {
+        $('recMic').classList.remove('recording');
+        $('recMicLabel').textContent = 'Record again';
+        if (secs < 0.5 || !blob.size) { recProgress('The recording was empty.', true); return; }
+        const ext = /mp4|aac/.test(blob.type) ? '.m4a' : /ogg/.test(blob.type) ? '.ogg' : '.webm';
+        const when = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/[,:]/g, ' ').replace(/\s+/g, ' ');
+        recPending = new File([blob], 'Recording ' + when + ext, { type: blob.type });
+        $('recFile').value = '';
+        $('recPicked').hidden = false;
+        $('recPicked').textContent = 'Recording: ' + fmtSecs(secs) + ' from the microphone';
+        $('recGo').focus();
+      });
+      $('recMic').classList.add('recording');
+      $('recMicLabel').textContent = 'Stop 0:00';
+    } catch (e) {
+      recProgress(micError(e), true);
+    }
+  };
+
+  // in edit mode: record, then write the notes into the shown track from the start of the selected bar,
+  // at the song's tempo and time signature and in the track's own tuning
+  function tempoAt(index) {
+    let t = state.score.tempo;
+    for (let j = 0; j <= index; j++) {
+      const mb = state.score.masterBars[j];
+      for (const a of mb.tempoAutomations || (mb.tempoAutomation ? [mb.tempoAutomation] : [])) t = a.value;
+    }
+    return Math.max(40, Math.min(240, Math.round(t)));
+  }
+
+  async function recordCommand() {
+    const btn = $('btnRecord');
+    if (mic.rec) { stopMic(); return; }
+    if (!state.sel || !isStringed(currentStaff())) { setStatus('Select a beat in a guitar or bass track, then Record.'); return; }
+    try {
+      await startMic((s) => setStatus('Recording ' + fmtSecs(s) + '. Tap Record again to stop.'), (blob) => {
+        btn.setAttribute('aria-pressed', 'false');
+        insertRecording(blob);
+      });
+      btn.setAttribute('aria-pressed', 'true');
+      setStatus('Recording 0:00. Tap Record again to stop.');
+    } catch (e) {
+      setStatus(micError(e), true);
+    }
+  }
+
+  async function insertRecording(blob) {
+    const staff = currentStaff();
+    const bar = state.sel && state.sel.beat.voice.bar;
+    if (!staff || !bar || !state.editing) return;
+    const mb = bar.masterBar;
+    setStatus('Making notes from the recording...');
+    let res;
+    try {
+      res = await window.TabTranscribe.transcribe(await blob.arrayBuffer(), {
+        open: openPitches(staff).slice().reverse(), num: mb.timeSignatureNumerator, den: mb.timeSignatureDenominator,
+        bpm: tempoAt(mb.index), chords: true, low: 'octave', title: 'Recording',
+      }, () => {});
+    } catch (e) {
+      setStatus(e && e.name === 'EncodingError' ? 'The recording could not be read.' : 'Could not use the recording: ' + errText(e), true);
+      return;
+    }
+    if (res.error) { setStatus(res.error, true); return; }
+    if (!state.editing || state.playing) return;
+    const imp = new AT.importer.AlphaTexImporter();
+    imp.initFromString(res.tex, api.settings);
+    const rec = imp.readScore();
+    const rs = rec.tracks[0].staves[0];
+    const beats = rs.bars.flatMap((b) => b.voices[0].beats.map((x) => ({ x, k: b.index })));
+    // trailing rests are left out, so the recording does not blank the song after its last note
+    while (beats.length && beats[beats.length - 1].x.isRest) beats.pop();
+    if (!beats.length) { setStatus('No clear notes were found in the recording.', true); return; }
+    // the paste machinery writes it: a one-track clipboard, overwriting from the bar's first beat;
+    // the user's own clipboard is kept
+    const saved = state.clip;
+    state.clip = {
+      bars: rec.masterBars.map((m) => ({ num: m.timeSignatureNumerator, den: m.timeSignatureDenominator, rel: m.start })),
+      anchor: state.trackIndex,
+      parts: [{ trackIndex: state.trackIndex, trackName: trackName(staff.track), tuning: openPitches(rs), stringed: true,
+        voices: [{ index: 0, beats: beats.map(({ x, k }) => ({ ...beatData(x), rel: absStart(x), k })) }] }],
+    };
+    clearRange();
+    selectBeat(bar.voices[0].beats[0], state.sel.string);
+    try { exec(opPaste('overwrite')); } finally { state.clip = saved; }
+    const what = res.notes + ' notes' + (res.chords ? ' and ' + res.chords + ' power chords' : '');
+    setStatus(`Recorded ${what} into ${trackName(staff.track)} from bar ${bar.index + 1} at ${res.bpm} BPM. Undo takes it out.`);
+  }
 
   $('recForm').onsubmit = async (e) => {
     e.preventDefault();

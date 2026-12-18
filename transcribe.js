@@ -341,9 +341,12 @@
     return notes;
   }
 
-  // Full run. opts: { tuning, num, den, bpm (0 = find), chords (default true), low ('transpose' | 'bass'), title }. progress(0..1, phase).
+  // Full run. opts: { tuning, num, den, bpm (0 = find), chords (default true), low ('transpose' | 'bass' | 'octave': only the octave fix), open (open pitches, highest first), title }. progress(0..1, phase).
   async function transcribe(bytes, opts, progress) {
-    const tun = TUNINGS[opts.tuning] || TUNINGS.standard;
+    // opts.open (open pitches, highest string first) records into an existing track's own tuning
+    const tun = opts.open
+      ? { open: opts.open, track: Math.min(...opts.open) < 36 ? 'Bass' : 'Guitar', program: 27 }
+      : TUNINGS[opts.tuning] || TUNINGS.standard;
     progress(0, 'Reading the recording');
     const x = await decode(bytes);
     const fmin = hz(Math.min(...tun.open) - 5); // a little below the lowest string, so those notes can be moved
@@ -366,7 +369,7 @@
       if (n.m < lowest && energyAt(x, Math.round(n.t * SR), Math.round(n.d * SR), hz(n.m)) < 0.01) n.m += 12;
     }
     let transposed = 0, bassNotes = [];
-    if (notes.some((n) => n.m < lowest)) {
+    if (opts.low !== 'octave' && notes.some((n) => n.m < lowest)) {
       if (opts.low === 'bass' && tun.track !== 'Bass') {
         const bLow = Math.min(...BASS.open), bHigh = Math.max(...BASS.open) + MAX_FRET;
         bassNotes = notes.filter((n) => n.m < lowest)

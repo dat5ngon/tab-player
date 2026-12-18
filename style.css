@@ -352,6 +352,16 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 .link-error { color: var(--danger); font-size: 13px; min-height: 1em; margin: 6px 0; }
 /* recording to tab */
 #recFile { width: 100%; font-size: 14px; color: var(--muted); }
+.rec-mic { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.rec-mic .hint { margin: 0; }
+#recMic { display: inline-flex; align-items: center; gap: 7px; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+/* recording: red, with a pulsing dot */
+#recMic.recording, #btnRecord[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+#recMic.recording .rec-dot { background: #fff; animation: rec-pulse 1s ease-in-out infinite; }
+#btnRecord[aria-pressed="true"] .sym-svg { animation: rec-pulse 1s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { #recMic.recording .rec-dot, #btnRecord[aria-pressed="true"] .sym-svg { animation: none; } }
 .rec-picked { font-size: 14px; margin: 4px 0 0; word-break: break-word; }
 .rec-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-top: 14px; }
 .rec-grid .rec-wide { grid-column: 1 / -1; }
