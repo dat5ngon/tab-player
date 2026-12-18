@@ -1,4 +1,4 @@
-// Tab Player: state, alphaTab setup, playback, fretboard, editing, library and mixer.
+// Guitar Tab Editor: state, alphaTab setup, playback, fretboard, editing, library and mixer.
 (function () {
   'use strict';
 
@@ -112,7 +112,7 @@
     state.dirty = on;
     updateEditButton();
     $('dirtyMark').hidden = !on;
-    document.title = (on ? '* ' : '') + (state.score && state.score.title ? state.score.title + ' - ' : '') + 'Tab Player';
+    document.title = (on ? '* ' : '') + (state.score && state.score.title ? state.score.title + ' - ' : '') + 'Guitar Tab Editor';
   }
 
   // In edit mode Edit turns into Save and Back into Cancel; E and Esc leave edit mode keeping changes.
@@ -340,7 +340,7 @@
       setEditing(true);
       setDirty(true);
     } catch (e) {
-      setStatus('Could not create a blank tab: ' + errText(e), true);
+      setStatus('Could not create a new song: ' + errText(e), true);
     }
   }
 
@@ -2026,7 +2026,7 @@
       for (let i = 0; i < n; i++) { const op = state.undo.pop(); op.undo(); undone.push(op); }
       state.redo.push(...undone); // Redo brings them back, earliest first
       afterEdit();
-      // still unsaved: never-saved New tabs, or older changes that fell off the undo list
+      // still unsaved: never-saved new songs, or older changes that fell off the undo list
       setDirty(mark.n < 0 || mark.dirty || !!(state.lib && !state.lib.id));
     }
     setEditing(false);
@@ -2034,7 +2034,7 @@
 
   // Back: close the file and show the start screen (asks first when there are unsaved changes).
   function goHome() {
-    const untouched = state.lib && !state.lib.id && !state.undo.length && !state.redo.length; // a blank New tab
+    const untouched = state.lib && !state.lib.id && !state.undo.length && !state.redo.length; // an untouched new song
     if (state.dirty && !untouched && !window.confirm('You have unsaved changes. Discard them?')) return;
     api.stop();
     if (state.editing) setEditing(false);
@@ -2047,7 +2047,7 @@
     state.redo = [];
     setDirty(false);
     setStatus('');
-    $('songTitle').textContent = 'Tab Player';
+    $('songTitle').textContent = 'Guitar Tab Editor';
     $('songArtist').textContent = '';
     $('empty').hidden = false;
     document.body.classList.add('no-score');

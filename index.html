@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tab Player</title>
+  <title>Guitar Tab Editor</title>
   <meta name="theme-color" content="#14161a">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -11,7 +11,7 @@
 </head>
 <body class="no-score">
   <div class="update-bar" id="updateBar" role="status" hidden>
-    <span>A new version of Tab Player is available.</span>
+    <span>A new version of Guitar Tab Editor is available.</span>
     <button class="btn small primary" id="btnUpdate">Reload</button>
     <button class="icon-btn" id="btnUpdateLater" aria-label="Later">&times;</button>
   </div>
@@ -21,7 +21,7 @@
       <span aria-hidden="true">&#9776;</span><span class="lib-label" aria-hidden="true"> Library</span>
     </button>
     <div class="song">
-      <div class="song-title"><span id="songTitle">Tab Player</span> <span class="dirty" id="dirtyMark" hidden><span aria-hidden="true">&#9679;</span> Unsaved</span></div>
+      <div class="song-title"><span id="songTitle">Guitar Tab Editor</span> <span class="dirty" id="dirtyMark" hidden><span aria-hidden="true">&#9679;</span> Unsaved</span></div>
       <div class="song-artist" id="songArtist"></div>
     </div>
     <div class="top-actions">
@@ -30,13 +30,13 @@
       <button class="btn primary start-only" id="btnOpen" title="Open a Guitar Pro, MusicXML or alphaTex file">Open</button>
       <input type="file" id="fileInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.gp8,.xml,.musicxml,.mxl,.capx,.tex" hidden>
       <button class="btn secondary start-only" id="btnLink" title="Open a tab file from a link">Link</button>
-      <button class="btn secondary start-only" id="btnNew" title="Start a blank tab">New</button>
+      <button class="btn secondary start-only" id="btnNew" title="Start a new song">New</button>
       <button class="btn score-only secondary" id="btnDownload" title="Download as a .gp file (Guitar Pro 7 and later)">Download .gp</button>
       <div class="more">
         <button class="btn more-btn" id="btnMore" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="More">&#8943;<span class="sr-only"> More</span></button>
         <div class="menu" id="moreMenu" role="menu" hidden>
           <button role="menuitem" class="start-only" data-menu="btnLink">Open a link</button>
-          <button role="menuitem" class="start-only" data-menu="btnNew">New tab</button>
+          <button role="menuitem" class="start-only" data-menu="btnNew">New song</button>
           <button role="menuitem" class="score-only" data-menu="btnDownload">Download .gp</button>
           <button role="menuitem" data-menu="btnHelp">Keyboard shortcuts</button>
         </div>
@@ -110,7 +110,7 @@
           <div class="empty-actions">
             <button class="btn demo-btn" id="emptyDemo"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em" aria-hidden="true"><path d="M5 3 L13 8 L5 13 Z" fill="currentColor"/></svg> Try the demo song</button>
             <button class="btn" id="emptyLink">Open a link</button>
-            <button class="btn" id="emptyNew">New tab</button>
+            <button class="btn" id="emptyNew">New song</button>
           </div>
           <p class="empty-status" id="emptyStatus" role="status" aria-live="polite"></p>
           <section class="recent" id="recent" aria-labelledby="recentTitle" hidden>

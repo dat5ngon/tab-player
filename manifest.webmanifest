@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Tab Player",
-  "short_name": "Tabs",
+  "name": "Guitar Tab Editor",
+  "short_name": "Guitar Tabs",
   "description": "Play and edit Guitar Pro tabs with a fretboard view.",
   "start_url": "./",
   "scope": "./",
