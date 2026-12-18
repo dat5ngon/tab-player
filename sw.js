@@ -1,6 +1,6 @@
 // Cache-first app shell. A new version installs next to the old one and waits until the page
 // asks it to take over (the "Reload" button in the update bar). Bump CACHE_NAME with every change to a cached file.
-const CACHE_NAME = 'tab-player-v49';
+const CACHE_NAME = 'tab-player-v50';
 const SHELL = [
   './',
   'index.html',
@@ -13,6 +13,7 @@ const SHELL = [
   'icon-192.png',
   'icon-512.png',
   'manifest.webmanifest',
+  'demo/che-dau-den.gp',
   'vendor/alphatab/alphaTab.min.js',
   'vendor/alphatab/font/Bravura.woff2',
   'vendor/alphatab/font/Bravura.woff',

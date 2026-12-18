@@ -98,18 +98,28 @@
         <div class="bar-badge" id="barBadge" hidden aria-hidden="true"></div>
       </div>
       <div class="empty" id="empty">
-        <h1>Play and edit guitar tabs</h1>
-        <p class="empty-sub">Guitar Pro 3 to 8 (.gp3 .gp4 .gp5 .gpx .gp), MusicXML or alphaTex</p>
-        <div class="empty-actions">
-          <button class="btn primary big-btn" id="emptyOpen">Open a file</button>
-          <button class="btn big-btn" id="emptyLink">Open a link</button>
-          <button class="btn big-btn" id="emptyNew">New tab</button>
-        </div>
-        <p class="empty-drop">or drop a file anywhere on this page</p>
-        <p class="empty-status" id="emptyStatus" role="status" aria-live="polite"></p>
-        <div class="recent" id="recent" hidden>
-          <h2>Recent</h2>
-          <ul id="recentList"></ul>
+        <div class="empty-inner">
+          <h1>Play and edit guitar tabs</h1>
+          <p class="empty-sub">See every note on the fretboard as it plays, and write your own.</p>
+          <button class="drop-card" id="emptyOpen">
+            <span class="drop-icon"><svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path d="M12 15 V4 M7.5 8.5 L12 4 L16.5 8.5 M4 14 V18.5 Q4 20 5.5 20 H18.5 Q20 20 20 18.5 V14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="drop-title">Drop a tab file here</span>
+            <span class="drop-sub">or choose one from your device</span>
+            <span class="drop-formats">Guitar Pro 3 to 8 (.gp3 .gp4 .gp5 .gpx .gp), MusicXML, alphaTex</span>
+          </button>
+          <div class="empty-actions">
+            <button class="btn demo-btn" id="emptyDemo"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em" aria-hidden="true"><path d="M5 3 L13 8 L5 13 Z" fill="currentColor"/></svg> Try the demo song</button>
+            <button class="btn" id="emptyLink">Open a link</button>
+            <button class="btn" id="emptyNew">New tab</button>
+          </div>
+          <p class="empty-status" id="emptyStatus" role="status" aria-live="polite"></p>
+          <section class="recent" id="recent" aria-labelledby="recentTitle" hidden>
+            <div class="recent-head">
+              <h2 id="recentTitle">Recent</h2>
+              <button class="link-btn" id="recentAll">See all in Library</button>
+            </div>
+            <ul class="recent-grid" id="recentList"></ul>
+          </section>
         </div>
       </div>
     </div>

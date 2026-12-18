@@ -364,6 +364,8 @@
     $('songArtist').textContent = [score.artist, score.album].filter(Boolean).join(' - ') || (state.lib ? state.lib.name : '');
     $('btnDownload').disabled = false;
     setDirty(!!(state.lib && state.lib.edited && !state.lib.id));
+    // remember the song's title and artist for the start screen cards
+    if (state.lib && state.lib.id) window.TabLibrary.setMeta(state.lib.id, { title: score.title || '', artist: score.artist || '' }).catch(() => {});
     buildTrackSelect();
     afterTrackChange();
     marked.length = 0; // marks belonged to the previous score
@@ -2457,24 +2459,51 @@
   $('btnBackup').onclick = () => runCloud('backup');
   $('btnRestore').onclick = () => runCloud('restore');
 
-  // the three most recent files on the start screen
+  // the six most recent files on the start screen, as cards
+  const RECENT_MAX = 6;
+  function whenOpened(t) {
+    const d = new Date(t), today = new Date();
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    today.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
   async function renderRecent() {
-    let items = [];
-    try { items = (await window.TabLibrary.list()).slice(0, 3); } catch (e) { items = []; }
+    let all = [];
+    try { all = await window.TabLibrary.list(); } catch (e) { all = []; }
     const list = $('recentList');
     list.innerHTML = '';
-    $('recent').hidden = !items.length;
-    for (const it of items) {
+    $('recent').hidden = !all.length;
+    $('recentAll').hidden = all.length <= RECENT_MAX;
+    for (const it of all.slice(0, RECENT_MAX)) {
       const li = document.createElement('li');
       const b = document.createElement('button');
-      b.className = 'recent-item';
-      b.textContent = it.name + (it.edited ? ' (edited)' : '');
+      b.className = 'recent-card';
+      const add = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
+      b.append(add('rc-title', it.title || baseName(it.name)), add('rc-artist', it.artist || ''));
+      const meta = add('rc-meta', '');
+      if (it.edited) meta.appendChild(add('rc-tag', 'Edited'));
+      meta.appendChild(document.createTextNode(whenOpened(it.openedAt)));
+      b.appendChild(meta);
+      b.title = it.name;
       b.onclick = async () => {
         const rec = await window.TabLibrary.touch(it.id);
         if (rec) openBytes(rec.bytes, { id: rec.id, name: rec.name, edited: !!rec.edited });
       };
       li.appendChild(b);
       list.appendChild(li);
+    }
+  }
+
+  // a short built-in song with five tracks and lyrics; not added to the library until saved
+  async function openDemo() {
+    try {
+      const res = await fetch('demo/che-dau-den.gp');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      openBytes(await res.arrayBuffer(), { id: null, name: 'Chè đậu đen (demo).gp', edited: false });
+    } catch (e) {
+      setStatus('Could not open the demo song: ' + errText(e), true);
     }
   }
 
@@ -2495,6 +2524,8 @@
   $('emptyOpen').onclick = () => $('fileInput').click();
   $('emptyLink').onclick = () => $('btnLink').click();
   $('emptyNew').onclick = newBlankTab;
+  $('emptyDemo').onclick = openDemo;
+  $('recentAll').onclick = () => toggleDrawer('library', true);
 
   let dragDepth = 0;
   window.addEventListener('dragenter', (e) => {

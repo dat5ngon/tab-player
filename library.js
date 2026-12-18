@@ -56,6 +56,14 @@
   }
 
   // newest first, without the file bytes
+  // title and artist read from the score, for the start screen; leaves updatedAt alone so backup does not re-upload
+  async function setMeta(id, meta) {
+    const rec = await get(id);
+    if (!rec || (rec.title === meta.title && rec.artist === meta.artist)) return;
+    Object.assign(rec, { title: meta.title, artist: meta.artist });
+    await tx('readwrite', (s) => s.put(rec));
+  }
+
   async function list() {
     const all = await tx('readonly', (s) => s.getAll());
     return all
@@ -67,5 +75,5 @@
     await tx('readwrite', (s) => s.delete(id));
   }
 
-  window.TabLibrary = { put, get, touch, list, remove };
+  window.TabLibrary = { put, get, touch, setMeta, list, remove };
 })();
