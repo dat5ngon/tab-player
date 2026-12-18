@@ -2544,17 +2544,17 @@
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       clearInterval(mic.timer);
-      const secs = (Date.now() - mic.started) / 1000;
+      const secs = (performance.now() - mic.started) / 1000;
       mic.rec = null;
       if (mic.discard) { mic.discard = false; return; }
       onStop(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), secs);
     };
     mic.rec = rec;
     mic.discard = false;
-    mic.started = Date.now();
+    mic.started = performance.now();
     rec.start(250);
     mic.timer = setInterval(() => {
-      const s = (Date.now() - mic.started) / 1000;
+      const s = (performance.now() - mic.started) / 1000;
       onTick(s);
       if (s >= MIC_MAX) stopMic();
     }, 250);
@@ -2606,23 +2606,54 @@
     return Math.max(40, Math.min(240, Math.round(t)));
   }
 
+  // One bar of clicks at the song's tempo (accented first beat). Returns the performance.now() time of
+  // the downbeat after it, output latency included, so the recording knows where the selected bar starts.
+  function playCountIn(beats, beatSecs) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const lead = 0.15;
+    const t0 = ctx.currentTime + lead;
+    for (let i = 0; i < beats; i++) {
+      const at = t0 + i * beatSecs;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = i ? 1000 : 1500;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.6, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
+      o.connect(g).connect(ctx.destination);
+      o.start(at);
+      o.stop(at + 0.08);
+    }
+    setTimeout(() => ctx.close(), (lead + beats * beatSecs + 0.5) * 1000);
+    return performance.now() + (lead + beats * beatSecs + (ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
+  }
+
   async function recordCommand() {
     const btn = $('btnRecord');
     if (mic.rec) { stopMic(); return; }
     if (!state.sel || !isStringed(currentStaff())) { setStatus('Select a beat in a guitar or bass track, then Record.'); return; }
+    const mb = state.sel.beat.voice.bar.masterBar;
+    const beats = mb.timeSignatureNumerator;
+    const beatSecs = 60 / tempoAt(mb.index) * 4 / mb.timeSignatureDenominator;
+    let downbeat = 0;
     try {
-      await startMic((s) => setStatus('Recording ' + fmtSecs(s) + '. Tap Record again to stop.'), (blob) => {
+      await startMic((s) => {
+        const left = downbeat - performance.now();
+        if (left > 0) setStatus('Count-in: ' + (beats - Math.floor(left / 1000 / beatSecs)) + ' of ' + beats + '. Start playing on the next beat.');
+        else setStatus('Recording ' + fmtSecs(s) + '. Tap Record again to stop.');
+      }, (blob) => {
         btn.setAttribute('aria-pressed', 'false');
-        insertRecording(blob);
+        insertRecording(blob, (downbeat - mic.started) / 1000);
       });
       btn.setAttribute('aria-pressed', 'true');
-      setStatus('Recording 0:00. Tap Record again to stop.');
+      downbeat = playCountIn(beats, beatSecs);
+      setStatus('Count-in: 1 of ' + beats + '. Start playing on the next beat.');
     } catch (e) {
       setStatus(micError(e), true);
     }
   }
 
-  async function insertRecording(blob) {
+  async function insertRecording(blob, startAt) {
     const staff = currentStaff();
     const bar = state.sel && state.sel.beat.voice.bar;
     if (!staff || !bar || !state.editing) return;
@@ -2632,7 +2663,7 @@
     try {
       res = await window.TabTranscribe.transcribe(await blob.arrayBuffer(), {
         open: openPitches(staff).slice().reverse(), num: mb.timeSignatureNumerator, den: mb.timeSignatureDenominator,
-        bpm: tempoAt(mb.index), chords: true, low: 'octave', title: 'Recording',
+        bpm: tempoAt(mb.index), startAt, chords: true, low: 'octave', title: 'Recording',
       }, () => {});
     } catch (e) {
       setStatus(e && e.name === 'EncodingError' ? 'The recording could not be read.' : 'Could not use the recording: ' + errText(e), true);

@@ -341,7 +341,7 @@
     return notes;
   }
 
-  // Full run. opts: { tuning, num, den, bpm (0 = find), chords (default true), low ('transpose' | 'bass' | 'octave': only the octave fix), open (open pitches, highest first), title }. progress(0..1, phase).
+  // Full run. opts: { tuning, num, den, bpm (0 = find), chords (default true), low ('transpose' | 'bass' | 'octave': only the octave fix), open (open pitches, highest first), startAt (seconds, with bpm), title }. progress(0..1, phase).
   async function transcribe(bytes, opts, progress) {
     // opts.open (open pitches, highest string first) records into an existing track's own tuning
     const tun = opts.open
@@ -353,7 +353,13 @@
     const fmax = Math.min(1400, hz(Math.max(...tun.open) + MAX_FRET + 2));
     const frames = await trackPitch(x, fmin, fmax, (r) => progress(r, 'Finding notes'));
     let notes = findNotes(frames);
-    const chords = opts.chords === false ? [] : findChords(x, frames);
+    let chords = opts.chords === false ? [] : findChords(x, frames);
+    // opts.startAt (seconds): where bar 1 starts, known from a count-in; anything before it (the clicks) is left out
+    const fixed = opts.startAt != null && opts.bpm;
+    if (fixed) {
+      notes = notes.filter((n) => n.t >= opts.startAt - 0.06);
+      chords = chords.filter((c) => c.t >= opts.startAt - 0.06);
+    }
     // a strum replaces the single notes the pitch tracker heard inside it
     if (chords.length) notes = notes.filter((n) => !chords.some((c) => n.t >= c.t - 0.03 && n.t < c.t + c.d));
     if (!notes.length && !chords.length) return { error: 'No clear notes were found in this recording.' };
@@ -398,7 +404,9 @@
 
     // tempo from the single notes when there are enough: strums start less sharply
     const singleNotes = notes.concat(bassNotes).sort((a, b) => a.t - b.t);
-    const grid = findGrid(singleNotes.length >= 8 ? singleNotes : singleNotes.concat(chords).sort((a, b) => a.t - b.t), opts.bpm);
+    const grid = fixed
+      ? { p: 60 / opts.bpm / 4, ph: opts.startAt, unit: 16 }
+      : findGrid(singleNotes.length >= 8 ? singleNotes : singleNotes.concat(chords).sort((a, b) => a.t - b.t), opts.bpm);
     const { p, ph, unit } = grid;
     const barSlots = Math.max(1, Math.round(opts.num * unit / opts.den));
     const beatSlots = Math.max(1, Math.round(unit / opts.den));
@@ -408,13 +416,24 @@
     const tidy = (list) => {
       list.sort((a, b) => a.k - b.k || b.w - a.w);
       const out = list.filter((e, i) => !i || e.k !== list[i - 1].k);
-      out.forEach((e, i) => { if (out[i + 1]) e.len = Math.max(1, Math.min(e.len, out[i + 1].k - e.k)); });
+      out.forEach((e, i) => {
+        const next = out[i + 1];
+        if (!next) return;
+        // on the 16th grid a plucked note fades below the detector before the next one: a gap of one
+        // step counts as ringing on (else eighths read as a 16th and a 16th rest)
+        if (unit === 16 && next.k - (e.k + e.len) <= 1) e.len = next.k - e.k;
+        e.len = Math.max(1, Math.min(e.len, next.k - e.k));
+      });
       return out;
     };
     const events = tidy(notes.map((n) => Object.assign(snap(n), { m: n.m }))
       .concat(chords.map((c) => Object.assign(snap(c), { root: c.root }))));
     const bassEvents = tidy(bassNotes.map((n) => Object.assign(snap(n), { m: n.m })));
-    const all = events.concat(bassEvents);
+    let all = events.concat(bassEvents);
+    if (fixed) {
+      // slot 0 is the downbeat after the count-in; a note played a hair early counts as on it
+      all.forEach((e) => { if (e.k < 0) e.k = 0; });
+    }
 
     // where bar 1 starts: the offset that puts the strongest notes on downbeats and beats
     let bestOff = 0, bestScore = -1;
@@ -427,7 +446,7 @@
       if (sc > bestScore) { bestScore = sc; bestOff = off; }
     }
     const first = Math.min(...all.map((e) => e.k));
-    const start = first - (((first - bestOff) % barSlots) + barSlots) % barSlots; // first bar's start slot
+    const start = fixed ? 0 : first - (((first - bestOff) % barSlots) + barSlots) % barSlots; // first bar's start slot
     all.forEach((e) => { e.k -= start; });
 
     // single notes get a lowest-cost fret path; strums get a power chord shape and its name when it changes
