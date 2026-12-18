@@ -81,11 +81,10 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-/* Edit sits right after the title in every layout; the title gives way first. The wrapper takes the
-   free space (basis 0), so a long title never pushes the actions onto a second row */
-.song-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
-.song { flex: 0 1 auto; min-width: 0; }
-.edit-btn { flex-shrink: 0; }
+.song { flex: 1; min-width: 0; }
+/* left of Open: Edit outside edit mode, Save in it (disabled while nothing is unsaved) */
+.edit-btn .edit-only, body.editing .edit-btn .view-only { display: none; }
+body.editing .edit-btn .edit-only { display: inline; }
 .song-title { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .song-artist { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
@@ -217,7 +216,7 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .edit-status.error { color: var(--danger); }
 body.editing .toolbar .status { display: none; }
 /* no edits while playing (busy() in app.js); a tap still says why */
-body.playing .edit-actions .btn, body.playing .info-btn { opacity: 0.45; }
+body.playing .edit-actions .btn, body.playing .info-btn:not(#btnDone) { opacity: 0.45; }
 /* small text button in the info row, styled like the info text */
 .info-btn { flex-shrink: 0; font: inherit; font-size: 13px; color: var(--muted); background: none; border: 1px solid #5a4422; border-radius: 999px; padding: 1px 9px; cursor: pointer; }
 .info-btn:hover, .info-btn:focus-visible { color: var(--text); border-color: var(--accent); }
@@ -464,7 +463,6 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 #helpDialog .dialog-actions { margin-top: 14px; }
 
 @media (max-width: 700px) {
-  .wide { display: none; }
   .lib-btn { padding: 6px 9px; }
 }
 /* on the start screen the big "Open a file" is the one primary action */
@@ -546,7 +544,6 @@ body.rail .edit-row { flex-direction: column; align-items: stretch; }
   .edit-info { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .speed input { width: 70px; }
   .edit-btn .edit-label { display: none; }
-  .song-wrap { gap: 8px; }
   .edit-btn { padding-left: 10px; padding-right: 10px; }
   .toolbar .status:empty { display: none; }
 }

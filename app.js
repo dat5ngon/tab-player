@@ -110,9 +110,17 @@
 
   function setDirty(on) {
     state.dirty = on;
-    $('btnSave').disabled = !state.score || !on;
+    updateEditButton();
     $('dirtyMark').hidden = !on;
     document.title = (on ? '* ' : '') + (state.score && state.score.title ? state.score.title + ' - ' : '') + 'Tab Player';
+  }
+
+  // The Edit button turns into Save in edit mode; Done or E/Esc leave edit mode.
+  function updateEditButton() {
+    const b = $('editToggle'), saving = !!state.editing;
+    b.disabled = saving && !state.dirty;
+    b.setAttribute('aria-label', saving ? 'Save' : 'Edit');
+    b.title = saving ? (state.dirty ? "Save your changes in this browser's library" : 'Nothing to save yet') : 'Edit notes (E)';
   }
 
   // ---------- loading ----------
@@ -708,7 +716,7 @@
     if (!on && statusSel) setStatus('');
     state.editing = on;
     quietScroll();
-    $('editToggle').setAttribute('aria-pressed', String(on));
+    updateEditButton();
     $('editBar').hidden = !on;
     if (on && !localStorage.getItem('tabPlayerEditHint')) $('editHint').hidden = false;
     document.body.classList.toggle('editing', on);
@@ -1998,7 +2006,8 @@
     b.addEventListener('click', () => command(b.dataset.cmd));
   });
 
-  $('editToggle').onclick = () => setEditing(!state.editing);
+  $('editToggle').onclick = () => { if (state.editing) saveToLibrary(); else setEditing(true); };
+  $('btnDone').onclick = () => setEditing(false);
   $('btnHelp').onclick = () => $('helpDialog').showModal();
 
   // "More" menu (narrow screens): each item presses the button it stands for
@@ -2273,8 +2282,8 @@
     }
   };
 
-  $('btnSave').onclick = async () => {
-    if (!state.score) return;
+  async function saveToLibrary() {
+    if (!state.score || !state.dirty) return;
     try {
       const bytes = exportGp();
       const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -2289,7 +2298,7 @@
     } catch (e) {
       setStatus('Could not save: ' + errText(e), true);
     }
-  };
+  }
 
   window.addEventListener('beforeunload', (e) => {
     if (state.dirty) { e.preventDefault(); e.returnValue = ''; }
