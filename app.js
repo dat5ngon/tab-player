@@ -2496,6 +2496,72 @@
     }
   }
 
+  // ---------- tab from a recording (transcribe.js) ----------
+
+  const recDialog = $('recDialog');
+  let recPending = null; // a dropped file, or the one picked in the dialog
+  let recRun = 0;        // bumped by Cancel so a running conversion stops at its next pause
+  const isAudio = (f) => /^audio\//.test(f.type) || /\.(m4a|mp3|wav|ogg|oga|flac|aac|opus)$/i.test(f.name);
+
+  for (const [key, t] of Object.entries(window.TabTranscribe.TUNINGS)) $('recTuning').add(new Option(t.label, key));
+
+  function recProgress(text, isError) {
+    $('recProgress').textContent = text;
+    $('recProgress').classList.toggle('error', !!isError);
+  }
+
+  function openRecording(file) {
+    recPending = file;
+    $('recFile').value = '';
+    $('recPicked').hidden = !file;
+    $('recPicked').textContent = file ? 'Recording: ' + file.name : '';
+    $('recFile').hidden = !!file;
+    $('recFileLabel').hidden = !!file;
+    recProgress('');
+    $('recGo').disabled = false;
+    recDialog.showModal();
+  }
+
+  $('recFile').onchange = () => { recPending = $('recFile').files[0] || null; recProgress(''); };
+  $('recCancel').onclick = () => { recRun++; recDialog.close(); };
+  recDialog.addEventListener('close', () => { recRun++; });
+
+  $('recForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const file = recPending;
+    if (!file) { recProgress('Choose a recording first.', true); return; }
+    if (!confirmDiscard()) return;
+    const run = ++recRun;
+    const [num, den] = $('recTime').value.split('/').map(Number);
+    const bpm = Math.round(Number($('recBpm').value)) || 0;
+    $('recGo').disabled = true;
+    try {
+      const bytes = await file.arrayBuffer();
+      const res = await window.TabTranscribe.transcribe(bytes, { tuning: $('recTuning').value, num, den, bpm: bpm >= 40 && bpm <= 240 ? bpm : 0, title: baseName(file.name) }, (r, phase) => {
+        if (run !== recRun) throw new Error('cancelled');
+        recProgress(phase + (r ? ' ' + Math.round(r * 100) + '%' : '') + '...');
+      });
+      if (run !== recRun) return;
+      if (res.error) { recProgress(res.error, true); $('recGo').disabled = false; return; }
+      const imp = new AT.importer.AlphaTexImporter();
+      imp.initFromString(res.tex, api.settings);
+      const score = imp.readScore();
+      recDialog.close();
+      state.lib = { id: null, name: baseName(file.name) + '.gp', edited: true };
+      showScore(score);
+      setDirty(true);
+      const notes = [res.notes + ' notes in ' + res.bars + ' bars at ' + res.bpm + ' BPM'];
+      if (res.shifted) notes.push(res.shifted + ' moved an octave to fit the instrument');
+      if (res.dropped) notes.push(res.dropped + ' out of range left out');
+      setStatus('Made a tab from the recording: ' + notes.join(', ') + '. Chords and strumming may be missing; check it and fix notes in Edit.');
+    } catch (err) {
+      if (run !== recRun || errText(err) === 'cancelled') return;
+      const msg = err && err.name === 'EncodingError' ? 'This browser cannot read that recording. Try m4a, mp3 or wav.' : 'Could not make a tab: ' + errText(err);
+      recProgress(msg, true);
+      $('recGo').disabled = false;
+    }
+  };
+
   // a short built-in guitar riff in Drop D; not added to the library until saved
   async function openDemo() {
     try {
@@ -2525,6 +2591,7 @@
   $('emptyLink').onclick = () => $('btnLink').click();
   $('emptyNew').onclick = newBlankTab;
   $('emptyDemo').onclick = openDemo;
+  $('emptyRec').onclick = () => openRecording(null);
   $('recentAll').onclick = () => toggleDrawer('library', true);
 
   let dragDepth = 0;
@@ -2543,7 +2610,8 @@
     dragDepth = 0;
     $('drop').hidden = true;
     const f = e.dataTransfer && e.dataTransfer.files[0];
-    if (f) openFile(f);
+    if (f && isAudio(f)) openRecording(f);
+    else if (f) openFile(f);
   });
 
   // ---------- service worker ----------

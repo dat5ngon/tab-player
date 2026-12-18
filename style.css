@@ -350,6 +350,15 @@ dialog input[type="url"] {
 }
 dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .link-error { color: var(--danger); font-size: 13px; min-height: 1em; margin: 6px 0; }
+/* recording to tab */
+#recFile { width: 100%; font-size: 14px; color: var(--muted); }
+.rec-picked { font-size: 14px; margin: 4px 0 0; word-break: break-word; }
+.rec-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-top: 14px; }
+.rec-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); margin: 0; }
+.rec-grid select, .rec-grid input { font-size: 14px; padding: 6px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+.rec-progress { font-size: 14px; min-height: 1.3em; margin: 12px 0 6px; color: var(--muted); }
+.rec-progress.error { color: var(--danger); }
+@media (max-width: 520px) { .rec-grid { grid-template-columns: 1fr 1fr; } .rec-grid label:first-child { grid-column: 1 / -1; } }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* primary action: one filled button per screen */
@@ -405,7 +414,6 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
   .drop-icon svg { width: 30px; height: 30px; }
   /* demo on its own row, Link and New side by side, so nothing wraps alone */
   .empty-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .empty-actions .demo-btn { grid-column: 1 / -1; }
   .empty-actions .btn { justify-content: center; }
   .recent-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }

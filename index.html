@@ -109,6 +109,7 @@
           </button>
           <div class="empty-actions">
             <button class="btn demo-btn" id="emptyDemo"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em" aria-hidden="true"><path d="M5 3 L13 8 L5 13 Z" fill="currentColor"/></svg> Try the demo song</button>
+            <button class="btn" id="emptyRec"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em" aria-hidden="true"><path d="M1.5 8 H3 M4.5 5 V11 M7 2.5 V13.5 M9.5 5.5 V10.5 M12 3.5 V12.5 M14.5 7 V9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> From a recording</button>
             <button class="btn" id="emptyLink">Open a link</button>
             <button class="btn" id="emptyNew">New song</button>
           </div>
@@ -234,6 +235,26 @@
     </form>
   </dialog>
 
+  <dialog id="recDialog" aria-labelledby="recTitle">
+    <form method="dialog" id="recForm">
+      <h2 id="recTitle">Tab from a recording</h2>
+      <p class="hint">Single notes, such as a riff or a melody, work best. Chords and strumming come out as gaps or guesses, so check the tab afterwards. The recording stays on this device.</p>
+      <label for="recFile" id="recFileLabel">Recording (m4a, mp3, wav, ogg)</label>
+      <input type="file" id="recFile" accept="audio/*,.m4a,.mp3,.wav,.ogg,.flac,.aac,.opus">
+      <p class="rec-picked" id="recPicked" hidden></p>
+      <div class="rec-grid">
+        <label>Instrument and tuning<select id="recTuning"></select></label>
+        <label>Time<select id="recTime"><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="6/8">6/8</option></select></label>
+        <label>Tempo (BPM)<input type="number" id="recBpm" min="40" max="240" step="1" placeholder="Find it"></label>
+      </div>
+      <p class="rec-progress" id="recProgress" role="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="recCancel">Cancel</button>
+        <button type="submit" class="btn primary" id="recGo">Make tab</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="helpDialog" aria-labelledby="helpTitle">
     <h2 id="helpTitle">Keyboard shortcuts</h2>
     <div class="help-cols">
@@ -284,6 +305,7 @@
   <script src="fretboard.js"></script>
   <script src="library.js"></script>
   <script src="sync.js"></script>
+  <script src="transcribe.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
