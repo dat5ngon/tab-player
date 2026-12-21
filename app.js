@@ -2857,7 +2857,11 @@
 
   fretboard.show([], 0);
   applyLayout();
-  renderRecent();
-  openFromQuery();
-  window.tabPlayer = { api, state }; // for debugging from the console
+  // record mode (record.js) loads its own file and must not touch the library or the query
+  if (!new URLSearchParams(location.search).has('record')) {
+    renderRecent();
+    openFromQuery();
+  }
+  // for debugging from the console; record.js also uses it
+  window.tabPlayer = { api, state, updateFretboard };
 })();

@@ -141,6 +141,16 @@ body.editing .edit-btn .edit-only { display: inline; }
 .at-selection div { background: rgba(79, 195, 247, 0.2); }
 .at-highlight * { fill: #d9480f; stroke: #d9480f; }
 
+/* Record mode (?record, record.js): only the score on the brand background, for screen capture */
+body.record { --bg: #111111; }
+body.record .topbar, body.record .toolbar, body.record .editbar, body.record .player,
+body.record .drawer, body.record .update-bar, body.record .empty { display: none !important; }
+body.record .viewport { background: #111111; overflow: hidden; }
+body.record .score-wrap { background: #111111; max-width: none; margin: 0; border-radius: 0; }
+body.record-split .fretpanel { display: none !important; }
+body.record .at-cursor-beat { background: #ffc800; width: 4px; }
+body.record .at-cursor-bar { background: rgba(255, 200, 0, 0.12); }
+
 .sel-box {
   position: absolute;
   pointer-events: none;

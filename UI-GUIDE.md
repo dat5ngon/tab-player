@@ -3,7 +3,7 @@
 How to use every part of the Guitar Tab Editor interface: what is on screen, what each control does, which keys work, and what the app says back. Written so a person or an AI agent can operate the app without reading its source code.
 
 - Live app: https://dat5ngon.github.io/tab-player/ (the address keeps the old name "tab-player")
-- Last checked against: version 60 (Dec 18, 2026)
+- Last checked against: version 61 (Dec 21, 2026)
 - Element ids (`#editToggle`) and attributes (`data-cmd="copy"`) are given for automation; people can ignore them.
 
 ## 1. What the app is
@@ -348,5 +348,44 @@ Updates: when a new version is ready, the update bar says "A new version of Guit
 - Messages appear in `#editStatus` while editing (when not hidden), otherwise in `#status`, and on the start screen in `#emptyStatus`.
 - Confirmations ("Discard them?", "Remove ... from the library?") are browser `confirm` dialogs.
 - File inputs: `#fileInput` (tabs) and `#recFile` (audio) are standard file inputs that can be given files directly.
-- For read-only inspection there is a debug handle, `window.tabPlayer` (`{ api, state }`): for example `state.score`, `state.sel`, `state.editing`, `state.dirty`. Change the song through the UI, not through this handle, so undo and saving keep working.
+- For read-only inspection there is a debug handle, `window.tabPlayer` (`{ api, state, updateFretboard }`): for example `state.score`, `state.sel`, `state.editing`, `state.dirty`. Change the song through the UI, not through this handle, so undo and saving keep working.
 - Microphone features need permission; Edge or Chrome can be given a fake microphone that plays a WAV file for testing.
+- To film the score for a video, use record mode (section 18) instead of driving the normal screen.
+
+## 18. Record mode (screen capture)
+
+A separate way to open the app for scripts that film the score frame by frame. It shows only the score (and, if asked, the fretboard) on a #111111 background with white notes and a yellow cursor, and a script controls the position. It never touches the library and changes nothing for normal use.
+
+### Address
+
+`index.html?record&url=<tab file>` plus optional parameters:
+
+| Parameter | Values | Default | Effect |
+|---|---|---|---|
+| `url` | Link to a .gp, .gp5, .gpx, MusicXML or alphaTex file, absolute or relative to the page | (required) | The file to show. Fetched without cookies, up to 20 MB |
+| `bars` | `first-last`, for example `1-8` | whole song | Only these bars are drawn, played and exported |
+| `tempo` | 30 to 300 | the file's | Tempo at the first shown bar; later tempo changes keep their proportions |
+| `layout` | `split`, `tab` | `split` | `split`: one horizontal line of music that scrolls sideways, no fretboard (for the bottom strip of a split video). `tab`: page layout that scrolls down, with the fretboard below |
+| `view` | `tab`, `scoretab` | `tab` | Tab only, or notation above the tab |
+| `track` | 0, 1, ... | first guitar or bass track | Which track to show; must be a guitar or bass track |
+| `scale` | 0.5 to 3 | 1 | Size of the music |
+
+The title, artist and other song details are hidden; the tuning line, tempo mark, chord names and the alphaTab.net mark stay. In `split` the alphaTab.net mark sits at the top right of the whole line, so it shows when the line has scrolled to its end.
+
+Serve the app over HTTP (it does not work from `file://`). Locally: run `python -m http.server 3017 --bind 127.0.0.1` in the folder that contains `tab-player`, then open `http://127.0.0.1:3017/tab-player/index.html?record&url=...`. A relative `url` such as `../page-auto/tabs/am-c.gp` works when the file is under the same folder.
+
+Body classes: `record` plus `record-split` or `record-tab`.
+
+### Script interface (`window.tabRecord`)
+
+| Member | Returns | Notes |
+|---|---|---|
+| `ready` | Promise of `{ title, track, bars: [first, last], tempo, durationMs, layout }` | Resolves once the score is drawn and the sounds are loaded (allow up to a minute on a cold start). Rejects with a message on a bad parameter or file; the message is also in `body[data-record-error]` |
+| `seek(ms)` | Promise of `{ ms, tick }` | Moves to `ms` after the start of the first shown bar (clamped to the range), waits until the cursor is drawn, lights the beat on the fretboard, and scrolls so the cursor sits 30% from the left (`split`) or top (`tab`). Take the screenshot after it resolves |
+| `exportWav()` | Promise of `{ base64, sampleRate, channels, durationMs }` | The shown bars as a 16-bit stereo WAV (44.1 kHz), base64 encoded, rendered offline with the playback sounds and no metronome. Its length matches `durationMs` |
+
+Frame capture: wait for `ready`, then for each frame call `seek(frame * 1000 / fps)` and take a screenshot; add the WAV as the soundtrack. Checked with the demo: 4 bars at 90 BPM give `durationMs` 10667 and a 10.668 s WAV, and `seek(2000)` lands on tick 2880 (beat 3).
+
+In a hidden or background browser tab, animation frames slow to about one a second, so each `seek` takes seconds; use a visible or headless browser.
+
+Errors (`ready` rejects; also printed to the console as "record mode: ..."): `url is missing`, `layout must be split or tab`, `bars must look like 1-8`, `the song has only 16 bars`, `track 1 is not a guitar or bass track`, `could not load the tab file (HTTP 404)` and similar.
