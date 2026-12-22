@@ -372,7 +372,7 @@ A separate way to open the app for scripts that film the score frame by frame. I
 
 The title, artist and other song details are hidden; the tuning line, tempo mark, chord names and the alphaTab.net mark stay. In `split` the alphaTab.net mark sits at the top right of the whole line, so it shows when the line has scrolled to its end.
 
-Serve the app over HTTP (it does not work from `file://`). Locally: run `python -m http.server 3017 --bind 127.0.0.1` in the folder that contains `tab-player`, then open `http://127.0.0.1:3017/tab-player/index.html?record&url=...`. A relative `url` such as `../page-auto/tabs/am-c.gp` works when the file is under the same folder.
+Serve the app over HTTP (it does not work from `file://`). Locally: run `python -m http.server 3017 --bind 127.0.0.1` in the folder that contains `tab-player`, then open `http://127.0.0.1:3017/tab-player/index.html?record&url=...`. A relative `url` such as `../easy-guitar-studio/tabs/am-c.gp` works when the file is under the same folder.
 
 Body classes: `record` plus `record-split` or `record-tab`.
 
