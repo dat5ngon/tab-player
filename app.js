@@ -601,8 +601,8 @@
   bindToggle('countIn', (on) => { api.countInVolume = on ? 1 : 0; });
   bindToggle('loop', (on) => {
     api.isLooping = on;
-    if (on) applyPartLoop();
-    else if (state.part) api.playbackRange = null;
+    if (!on) dropPart(); // the Parts menu shows only while Loop is on
+    renderParts();
   });
   bindToggle('follow', (on) => {
     api.settings.player.scrollMode = on ? AT.ScrollMode.Continuous : AT.ScrollMode.Off;
@@ -624,7 +624,7 @@
 
   // ---------- song parts ----------
   // A part starts at a bar with a section marker (saved in .gp files) and runs to the next marker.
-  // The picked part is kept as its first master bar; with Loop on, playback repeats only that part.
+  // The Parts menu shows while Loop is on; the picked part (its first master bar) is what repeats.
 
   function songParts() {
     if (!state.score) return [];
@@ -675,9 +675,9 @@
     const parts = songParts();
     if (state.part && !pickedPart()) { state.part = null; api.playbackRange = null; } // its marker is gone
     select.textContent = '';
-    select.add(new Option('Whole song', ''));
+    select.add(new Option('All parts', ''));
     for (const p of parts) select.add(new Option(`${p.first + 1}. ${p.name}`, p.first, false, p.bar === state.part));
-    select.hidden = !parts.length;
+    select.hidden = !parts.length || !api.isLooping;
   }
 
   function goToPart(part) {

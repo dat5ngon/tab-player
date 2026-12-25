@@ -625,7 +625,7 @@ body.rail .edit-row { flex-direction: column; align-items: stretch; }
 
 /* more menu */
 .more { display: none; position: relative; }
-.more-btn { font-size: 18px; line-height: 1; padding: 5px 10px; }
+.more-btn { font-size: 18px; line-height: 1; width: 33px; height: 31px; padding: 0; }
 .menu {
   position: absolute;
   right: 0;

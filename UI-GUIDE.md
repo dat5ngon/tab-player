@@ -118,7 +118,7 @@ Shown while a song is open.
 | Metronome | `#metronome` | Click on every beat while playing |
 | Count-in | `#countIn` | One bar of clicks before playback starts |
 | Loop | `#loop` | Loops the selected stretch, or the whole song |
-| Parts | `#partSelect` | Shown when the song has part markers: "Whole song", then each part as "3. Verse" (first bar and name). Picking a part goes to its first bar; with **Loop** on, only that part repeats. A tap outside the part or a drag selection goes back to "Whole song" |
+| Parts | `#partSelect` | Shown while **Loop** is on and the song has part markers: "All parts" (the whole song), then each part as "3. Verse" (first bar and name). Picking a part goes to its first bar and repeats only that part. A tap outside the part, a drag selection or turning Loop off goes back to "All parts" |
 | Follow | `#follow` | Score scrolls with the cursor (on by default) |
 | Fretboard | `#showFret` | Shows or hides the fretboard panel (on by default) |
 | Compact | `#compactFret` | Edit mode only: replaces the fretboard with string and fret buttons (section 10) |
