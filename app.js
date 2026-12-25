@@ -37,7 +37,7 @@
   // Phones get a smaller, tighter score so more bars fit; record mode keeps its own layout.
   const compactScore = window.matchMedia('(max-width: 700px), (max-height: 500px)').matches
     && !new URLSearchParams(location.search).has('record');
-  if (compactScore) $('zoomSelect').value = '0.7';
+  if (compactScore) $('zoomSelect').value = '0.6';
 
   const api = new AT.AlphaTabApi($('alphaTab'), {
     core: {
@@ -48,7 +48,7 @@
     display: {
       staveProfile: 'Default',
       layoutMode: 'Page',
-      scale: compactScore ? 0.7 : 1,
+      scale: compactScore ? 0.6 : 1,
       ...(compactScore && { stretchForce: 0.6, padding: [4, 4] }),
     },
     player: {

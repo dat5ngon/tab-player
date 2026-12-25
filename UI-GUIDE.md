@@ -93,7 +93,7 @@ Shown while a song is open.
 | Track menu | `#trackSelect` | Which track is shown (and edited). Listed as "1. Guitar", "2. Bass" and so on |
 | Mixer | `#btnTracks` | Opens the Mixer drawer (section 13) |
 | View menu | `#viewSelect` | Tab, Tab + notation, or Notation only. Tab is disabled for tracks that are not fretted |
-| Zoom | `#zoomSelect` | 50%, 60%, 70%, 85%, 100%. Starts at 70% on phones and short screens, 100% elsewhere |
+| Zoom | `#zoomSelect` | 50%, 60%, 70%, 85%, 100%. Starts at 60% on phones and short screens, 100% elsewhere |
 | Shortcuts | `#btnHelp` | Opens the keyboard shortcuts list (also key ?) |
 | Status | `#status` | Messages; hidden in edit mode, where messages appear in the edit bar instead |
 
@@ -282,7 +282,7 @@ Opens with **Mixer**; × (`#btnCloseMixer`) closes it. One row per track:
 
 The layout changes by screen size; the controls are the same.
 
-- **Phones and short screens** (up to 700 px wide or up to 500 px tall): a one-row top bar (icon-only Library, title, icon-only Back/Cancel and Edit/Save, ⋯ menu). Toolbar, edit buttons and player bar are each one row that scrolls sideways. Shortcuts move into the ⋯ menu. The score starts smaller (70%) with tighter spacing and margins.
+- **Phones and short screens** (up to 700 px wide or up to 500 px tall): a one-row top bar (icon-only Library, title, icon-only Back/Cancel and Edit/Save, ⋯ menu). Toolbar, edit buttons and player bar are each one row that scrolls sideways. Shortcuts move into the ⋯ menu. The score starts smaller (60%) with tighter spacing and margins.
 - **Portrait phones** (body class `rail`): the player controls become a narrow column to the right of the score; the toolbar and the edit buttons move below the fretboard (edit buttons as the first row, then track, Mixer, view, zoom).
 - **Landscape phones**: everything is compressed vertically so the score keeps most of the height.
 - Drawers cover the score instead of squeezing it.
