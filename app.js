@@ -34,13 +34,23 @@
 
   const viewport = $('viewport');
 
+  // Phones get a smaller, tighter score so more bars fit; record mode keeps its own layout.
+  const compactScore = window.matchMedia('(max-width: 700px), (max-height: 500px)').matches
+    && !new URLSearchParams(location.search).has('record');
+  if (compactScore) $('zoomSelect').value = '0.7';
+
   const api = new AT.AlphaTabApi($('alphaTab'), {
     core: {
       scriptFile: abs('vendor/alphatab/alphaTab.min.js'),
       fontDirectory: abs('vendor/alphatab/font/'),
       includeNoteBounds: true,
     },
-    display: { staveProfile: 'Default', scale: 1, layoutMode: 'Page' },
+    display: {
+      staveProfile: 'Default',
+      layoutMode: 'Page',
+      scale: compactScore ? 0.7 : 1,
+      ...(compactScore && { stretchForce: 0.6, padding: [4, 4] }),
+    },
     player: {
       playerMode: 'EnabledAutomatic',
       soundFont: abs('vendor/alphatab/soundfont/sonivox.sf2'),
@@ -633,7 +643,7 @@
   portraitPhone.addEventListener('change', applyLayout);
 
   // "Lock rotation" asks the browser to keep the screen in its current orientation. Browsers allow
-  // this only in the installed app or full screen (Android); elsewhere the request is refused.
+  // this only in the installed app or full screen (Android), so the button shows only there.
   const SCREEN_LOCK_KEY = 'tabPlayerScreenLock';
   localStorage.removeItem('tabPlayerFretLock'); // setting from the removed vertical fretboard
 
@@ -641,18 +651,23 @@
     const so = screen.orientation;
     if (!so) return;
     if (!on) { try { so.unlock(); } catch (e) { /* not locked */ } return; }
-    if (!so.lock) return;
     so.lock(so.type.startsWith('portrait') ? 'portrait' : 'landscape').catch(() => {
-      setStatus('This browser does not let a web page lock the screen rotation. The installed app on Android can.');
+      $('lockRot').hidden = true;
+      setStatus('This device does not allow locking the screen rotation.');
     });
   }
+
+  const canLock = !!(screen.orientation && screen.orientation.lock)
+    && window.matchMedia('(pointer: coarse)').matches
+    && window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  $('lockRot').hidden = !canLock;
 
   bindToggle('lockRot', (on) => {
     if (on) localStorage.setItem(SCREEN_LOCK_KEY, '1');
     else localStorage.removeItem(SCREEN_LOCK_KEY);
     lockScreen(on);
   });
-  if (localStorage.getItem(SCREEN_LOCK_KEY)) {
+  if (canLock && localStorage.getItem(SCREEN_LOCK_KEY)) {
     $('lockRot').setAttribute('aria-pressed', 'true');
     lockScreen(true);
   }

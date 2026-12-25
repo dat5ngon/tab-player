@@ -53,11 +53,11 @@
       <option value="Score">Notation</option>
     </select>
     <select id="zoomSelect" aria-label="Zoom">
+      <option value="0.5">50%</option>
+      <option value="0.6">60%</option>
       <option value="0.7">70%</option>
       <option value="0.85">85%</option>
       <option value="1" selected>100%</option>
-      <option value="1.2">120%</option>
-      <option value="1.5">150%</option>
     </select>
     <button class="btn small" id="btnHelp" title="Keyboard shortcuts (?)" aria-haspopup="dialog">Shortcuts</button>
     <span class="status" id="status" role="status" aria-live="polite"></span>
@@ -179,7 +179,7 @@
       <button class="pill toggle-btn" id="follow" aria-pressed="true" title="Scroll the tab with the cursor">Follow</button>
       <button class="pill toggle-btn" id="showFret" aria-pressed="true" title="Show the fretboard">Fretboard</button>
       <button class="pill toggle-btn" id="compactFret" aria-pressed="false" title="Compact fretboard while editing: pick a string, then a fret number">Compact</button>
-      <button class="pill toggle-btn" id="lockRot" aria-pressed="false" title="Keep the screen in its current orientation (installed app on Android only)">Lock rotation</button>
+      <button class="pill toggle-btn" id="lockRot" aria-pressed="false" title="Keep the screen in its current orientation" hidden>Lock rotation</button>
     </div>
   </footer>
 
