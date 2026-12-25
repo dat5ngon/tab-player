@@ -28,6 +28,7 @@
     redo: [],
     playing: false,
     activeBeats: [],
+    part: null,       // first master bar of the part picked in the Parts menu
     digitBuf: '',
     digitAt: 0,
   };
@@ -364,7 +365,9 @@
     state.redo = [];
     state.editMark = { n: 0, dirty: false };
     state.sel = null;
+    state.part = null;
     clearRange();
+    renderParts();
     state.copyFrom = null;
     state.activeBeats = [];
     $('empty').hidden = true;
@@ -563,7 +566,7 @@
     state.playing = e.state === 1;
     quietScroll();
     document.body.classList.toggle('playing', state.playing);
-    if (state.playing) { endCopyMode(); for (const m of [pasteMenu, bendMenu, slideMenu, copyScope, cutScope]) m.close(); }
+    if (state.playing) { endCopyMode(); for (const m of [pasteMenu, bendMenu, slideMenu, copyScope, cutScope, partMenu]) m.close(); }
     $('playIcon').innerHTML = state.playing ? '&#10074;&#10074;' : '&#9654;';
     $('btnPlay').setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
     if (!state.playing) updateFretboard();
@@ -596,7 +599,11 @@
   }
   bindToggle('metronome', (on) => { api.metronomeVolume = on ? 1 : 0; });
   bindToggle('countIn', (on) => { api.countInVolume = on ? 1 : 0; });
-  bindToggle('loop', (on) => { api.isLooping = on; });
+  bindToggle('loop', (on) => {
+    api.isLooping = on;
+    if (on) applyPartLoop();
+    else if (state.part) api.playbackRange = null;
+  });
   bindToggle('follow', (on) => {
     api.settings.player.scrollMode = on ? AT.ScrollMode.Continuous : AT.ScrollMode.Off;
     api.updateSettings();
@@ -614,6 +621,127 @@
     updateFretboard();
   });
   if (localStorage.getItem(COMPACT_KEY)) $('compactFret').setAttribute('aria-pressed', 'true');
+
+  // ---------- song parts ----------
+  // A part starts at a bar with a section marker (saved in .gp files) and runs to the next marker.
+  // The picked part is kept as its first master bar; with Loop on, playback repeats only that part.
+
+  function songParts() {
+    if (!state.score) return [];
+    const bars = state.score.masterBars;
+    const starts = bars.filter((mb) => mb.section);
+    return starts.map((mb, i) => ({
+      bar: mb,
+      name: mb.section.text || mb.section.marker || 'Part ' + (i + 1),
+      first: mb.index,
+      last: (starts[i + 1] ? starts[i + 1].index : bars.length) - 1,
+    }));
+  }
+
+  function pickedPart() {
+    return state.part ? songParts().find((p) => p.bar === state.part) || null : null;
+  }
+
+  // playback ticks of the part's first pass (repeat signs make playback order differ from bar order)
+  function partTicks(part) {
+    const played = api.tickCache && api.tickCache.masterBars;
+    if (!played) return null;
+    const inside = (m) => m.masterBar.index >= part.first && m.masterBar.index <= part.last;
+    const i = played.findIndex((m) => m.masterBar.index === part.first);
+    if (i < 0) return null;
+    let j = i;
+    while (j + 1 < played.length && inside(played[j + 1])) j++;
+    return { startTick: played[i].start, endTick: played[j].end };
+  }
+
+  function applyPartLoop() {
+    const part = pickedPart();
+    const range = part && api.isLooping && partTicks(part);
+    if (!range) return;
+    const at = api.tickPosition;
+    api.playbackRange = range;
+    if (at > range.startTick && at < range.endTick) api.tickPosition = at;
+  }
+
+  function dropPart() {
+    if (!state.part) return;
+    state.part = null;
+    api.playbackRange = null;
+    renderParts();
+  }
+
+  function renderParts() {
+    const select = $('partSelect');
+    const parts = songParts();
+    if (state.part && !pickedPart()) { state.part = null; api.playbackRange = null; } // its marker is gone
+    select.textContent = '';
+    select.add(new Option('Whole song', ''));
+    for (const p of parts) select.add(new Option(`${p.first + 1}. ${p.name}`, p.first, false, p.bar === state.part));
+    select.hidden = !parts.length;
+  }
+
+  function goToPart(part) {
+    clearRange();
+    state.part = part.bar;
+    applyPartLoop();
+    const range = partTicks(part);
+    if (range) api.tickPosition = range.startTick;
+    const staff = currentStaff();
+    const bar = staff && staff.bars[part.first];
+    if (state.editing && !state.playing && bar) {
+      const beat = bar.voices[0].beats[0];
+      selectBeat(beat, state.sel ? state.sel.string : staff.tuning.length);
+      state.range = { from: beat, to: beat };
+    }
+    const bounds = api.boundsLookup && api.boundsLookup.findMasterBarByIndex(part.first);
+    if (bounds) viewport.scrollTo({ top: Math.max(0, bounds.visualBounds.y - 40), behavior: 'smooth' });
+  }
+
+  $('partSelect').onchange = (e) => {
+    const part = songParts().find((p) => String(p.first) === e.target.value);
+    if (part) goToPart(part);
+    else { dropPart(); clearRange(); }
+    e.target.blur();
+  };
+
+  // A tap inside the picked part keeps it; a tap elsewhere or a drag selection goes back to the whole
+  // song (alphaTab replaces the playback range on every press in the score).
+  let partPress = null;
+  api.beatMouseDown.on((beat) => { partPress = beat; });
+  api.beatMouseUp.on((beat) => {
+    const press = partPress;
+    partPress = null;
+    if (!state.part || !press) return;
+    setTimeout(() => {
+      const part = pickedPart();
+      const index = press.voice.bar.index;
+      if (part && (!beat || beat === press) && index >= part.first && index <= part.last) applyPartLoop();
+      else dropPart();
+    }, 0);
+  });
+
+  function openPartMenu() {
+    if (!state.sel || busy()) return;
+    partMenu.open();
+  }
+
+  function setPart(choice) {
+    if (!state.sel || busy()) return;
+    const mb = state.sel.beat.voice.bar.masterBar;
+    const prev = mb.section;
+    let name = choice;
+    if (choice === 'remove') {
+      if (!prev) { setStatus(`No part starts at bar ${mb.index + 1}.`); return; }
+      name = '';
+    } else if (choice === 'custom') {
+      name = (window.prompt(`Name of the part starting at bar ${mb.index + 1}:`, prev ? prev.text : '') || '').trim().slice(0, 40);
+      if (!name) return;
+    }
+    let next = null;
+    if (name) { next = new M.Section(); next.text = name; next.marker = ''; }
+    exec({ do() { mb.section = next; }, undo() { mb.section = prev; }, fill: false });
+    setStatus(name ? `${name} starts at bar ${mb.index + 1}.` : `Removed the part marker at bar ${mb.index + 1}.`);
+  }
 
   // ---------- portrait phone layout ----------
   // On portrait phones the player becomes a vertical rail right of the score, and the toolbar (the
@@ -1038,6 +1166,7 @@
   // loadMidiForScore moves the playback cursor to the start of the song; while editing, put it back on
   // the selected beat, so an edit in bar 1 does not look as if the note lost its selection
   api.midiLoaded.on(() => {
+    applyPartLoop(); // bar ticks may have moved
     if (state.editing && state.sel && state.sel.beat.voice) api.tickPosition = state.sel.beat.absolutePlaybackStart;
   });
 
@@ -1054,6 +1183,7 @@
     updateFretboard();
     updateEditInfo();
     updateUndoButtons();
+    renderParts();
   }
 
   function updateUndoButtons() {
@@ -1351,6 +1481,7 @@
   }
 
   function setRange(from, to) {
+    if (from !== to) dropPart(); // a selection takes over from the picked part
     state.range = { from, to };
     try {
       if (from === to) api.clearPlaybackRangeHighlight();
@@ -1369,6 +1500,7 @@
   function clearRange() {
     state.range = null;
     try { api.highlightPlaybackRange(null, null); api.playbackRange = null; } catch (e) { /* visual aid only */ }
+    applyPartLoop();
   }
 
   function endCopyMode() {
@@ -1854,6 +1986,7 @@
   const pasteMenu = popupMenu($('pasteMenu'), $('btnPaste'), { i: 'insert', b: 'bars', o: 'overwrite' }, (mode) => paste(mode));
   const copyScope = popupMenu($('copyMenu'), document.querySelector('[data-cmd="copy"]'), { t: 'one', a: 'all' }, pickScope);
   const cutScope = popupMenu($('cutMenu'), document.querySelector('[data-cmd="cut"]'), { t: 'one', a: 'all' }, pickScope);
+  const partMenu = popupMenu($('partMenu'), $('btnPart'), { i: 'Intro', v: 'Verse', c: 'Chorus', b: 'Bridge', s: 'Solo', o: 'Outro', n: 'custom', r: 'remove' }, setPart);
   function openPasteMenu() {
     if (!state.clip) { setStatus('Nothing copied yet: select beats, then Copy.'); return; }
     if (busy()) return;
@@ -2045,6 +2178,7 @@
     if (cmd === 'addbar') { exec(opAddBar()); setStatus(`Added bar ${state.score.masterBars.length} at the end.`); return; }
     if (!state.sel) return;
     const beat = state.sel.beat;
+    if (cmd === 'part') return $('partMenu').hidden ? openPartMenu() : partMenu.close();
     if (cmd === 'delnote') removeSelectedNote();
     else if (cmd === 'dur+') exec(opDuration(beat, true));
     else if (cmd === 'dur-') exec(opDuration(beat, false));
@@ -2089,6 +2223,7 @@
     api.stop();
     if (state.editing) setEditing(false);
     toggleDrawer('mixer', false);
+    state.part = null;
     clearRange();
     state.score = null;
     state.lib = null;

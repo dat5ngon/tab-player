@@ -105,6 +105,7 @@ Shown while a song is open.
 - Dragging across the tab selects a stretch of beats (shaded); with **Loop** on, playback loops it.
 - In edit mode, clicking a note or beat selects it (section 9). The selected beat has a box (`#selBox`) and the selected note is outlined.
 - In edit mode a small pill under each bar (`#barBadge`) shows how long the edited bar is in beats, for example "4 / 4" or "3½ / 4". Beats that run past the end of their bar are drawn red so you can fix them (the red is not saved).
+- A part name (Intro, Verse, Solo...) shows above the first bar of each part. In edit mode the **Part** button (`#btnPart`, left of **+ Bar**) opens a menu for the selected bar: Intro, Verse, Chorus, Bridge, Solo, Outro, Other name (asks for text), or Remove part marker. Undo works, and the names are saved in `.gp` files.
 
 ## 8. Player bar and practice toggles
 
@@ -117,6 +118,7 @@ Shown while a song is open.
 | Metronome | `#metronome` | Click on every beat while playing |
 | Count-in | `#countIn` | One bar of clicks before playback starts |
 | Loop | `#loop` | Loops the selected stretch, or the whole song |
+| Parts | `#partSelect` | Shown when the song has part markers: "Whole song", then each part as "3. Verse" (first bar and name). Picking a part goes to its first bar; with **Loop** on, only that part repeats. A tap outside the part or a drag selection goes back to "Whole song" |
 | Follow | `#follow` | Score scrolls with the cursor (on by default) |
 | Fretboard | `#showFret` | Shows or hides the fretboard panel (on by default) |
 | Compact | `#compactFret` | Edit mode only: replaces the fretboard with string and fret buttons (section 10) |

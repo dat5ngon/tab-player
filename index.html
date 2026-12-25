@@ -131,6 +131,7 @@
       <div class="info-row">
         <span class="edit-info" id="editInfo" aria-live="polite">Click a note or beat in the tab</span>
         <span class="edit-status" id="editStatus" role="status" aria-live="polite" hidden></span>
+        <button class="info-btn" data-cmd="part" id="btnPart" title="Start a part (intro, verse, solo...) at the selected bar" aria-haspopup="menu" aria-expanded="false" aria-controls="partMenu">Part</button>
         <button class="info-btn" data-cmd="addbar" title="Add a bar at the end">+ Bar</button>
       </div>
       <div class="edit-actions">
@@ -175,13 +176,25 @@
     <div class="player-toggles" role="group" aria-label="Practice options">
       <button class="pill toggle-btn" id="metronome" aria-pressed="false" title="Metronome click on every beat">Metronome</button>
       <button class="pill toggle-btn" id="countIn" aria-pressed="false" title="Count in one bar before playing">Count-in</button>
-      <button class="pill toggle-btn" id="loop" aria-pressed="false" title="Loop the selection, or the whole song. Drag across the tab to select bars.">Loop</button>
+      <button class="pill toggle-btn" id="loop" aria-pressed="false" title="Loop the selection, the picked part, or the whole song. Drag across the tab to select bars.">Loop</button>
+      <select class="pill part-select" id="partSelect" aria-label="Song part" title="Go to a part of the song; with Loop on, only that part repeats" hidden></select>
       <button class="pill toggle-btn" id="follow" aria-pressed="true" title="Scroll the tab with the cursor">Follow</button>
       <button class="pill toggle-btn" id="showFret" aria-pressed="true" title="Show the fretboard">Fretboard</button>
       <button class="pill toggle-btn" id="compactFret" aria-pressed="false" title="Compact fretboard while editing: pick a string, then a fret number">Compact</button>
       <button class="pill toggle-btn" id="lockRot" aria-pressed="false" title="Keep the screen in its current orientation" hidden>Lock rotation</button>
     </div>
   </footer>
+
+  <div class="menu paste-menu part-menu" id="partMenu" role="menu" aria-label="Part starting at this bar" hidden>
+    <button role="menuitem" data-pick="Intro"><b>Intro</b></button>
+    <button role="menuitem" data-pick="Verse"><b>Verse</b></button>
+    <button role="menuitem" data-pick="Chorus"><b>Chorus</b></button>
+    <button role="menuitem" data-pick="Bridge"><b>Bridge</b></button>
+    <button role="menuitem" data-pick="Solo"><b>Solo</b></button>
+    <button role="menuitem" data-pick="Outro"><b>Outro</b></button>
+    <button role="menuitem" data-pick="custom"><b>Other name...</b></button>
+    <button role="menuitem" data-pick="remove"><b>Remove part marker</b></button>
+  </div>
 
   <div class="menu paste-menu" id="bendMenu" role="menu" aria-label="Bend" hidden>
     <div class="menu-seg" role="group" aria-label="Bend amount">

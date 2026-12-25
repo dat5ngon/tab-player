@@ -487,6 +487,9 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 
 /* practice toggles */
 .player-toggles { display: flex; gap: 6px; flex-wrap: wrap; }
+.player-toggles .part-select { max-width: 170px; background: var(--panel); }
+body.rail .player-toggles .part-select { width: 100%; max-width: 100%; padding: 4px 2px; font-size: 12px; }
+.part-menu button { padding-top: 6px; padding-bottom: 6px; }
 .pill {
   background: transparent;
   border: 1px solid var(--line);
