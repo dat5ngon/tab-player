@@ -89,6 +89,9 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .edit-btn .edit-only, body.editing .edit-btn .view-only { display: none; }
 body.editing .edit-btn .edit-only { display: inline; }
 .song-title { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title-btn { font: inherit; color: inherit; background: none; border: 0; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.title-btn:disabled { color: inherit; opacity: 1; cursor: default; }
+.title-btn:enabled { cursor: text; text-decoration: underline dotted; text-underline-offset: 4px; }
 .song-artist { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 

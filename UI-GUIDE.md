@@ -3,7 +3,7 @@
 How to use every part of the Guitar Tab Editor interface: what is on screen, what each control does, which keys work, and what the app says back. Written so a person or an AI agent can operate the app without reading its source code.
 
 - Live app: https://dat5ngon.github.io/tab-player/ (the address keeps the old name "tab-player")
-- Last checked against: version 68 (Dec 30, 2026)
+- Last checked against: version 69 (Dec 30, 2026)
 - Element ids (`#editToggle`) and attributes (`data-cmd="copy"`) are given for automation; people can ignore them.
 
 ## 1. What the app is
@@ -77,7 +77,7 @@ After a song opens, the first track that is a fretted instrument with tablature 
 | Control | Id | When | What it does |
 |---|---|---|---|
 | ☰ Library | `#btnLibrary` | Always | Opens or closes the Library drawer |
-| Title and artist | `#songTitle`, `#songArtist` | Always | "Guitar Tab Editor" on the start screen. **● Unsaved** (`#dirtyMark`) appears after changes |
+| Title and artist | `#songTitle`, `#songArtist` | Always | "Guitar Tab Editor" on the start screen. **● Unsaved** (`#dirtyMark`) appears after changes. In edit mode the title has a dotted underline: click it to rename the song (up to 100 characters, undoable). A new or random song's file name follows the title; other files keep their name |
 | Back | `#btnBack` | Song open, not editing | Returns to the start screen. Asks first if there are unsaved changes (not for an untouched new song) |
 | Cancel | `#btnBack` | Edit mode | Same button. Asks "Discard the changes you made since you started editing or last saved?", then undoes those changes and leaves edit mode. With no changes it just leaves edit mode |
 | Edit | `#editToggle` | Song open, not editing | Turns edit mode on (also key E) |

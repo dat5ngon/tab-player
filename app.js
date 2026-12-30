@@ -133,6 +133,8 @@
     $('btnBack').title = state.editing ? 'Discard unsaved changes and stop editing' : 'Back to the start screen';
     const b = $('editToggle'), saving = !!state.editing;
     b.disabled = saving && !state.dirty;
+    $('songTitle').disabled = !state.editing;
+    $('songTitle').title = state.editing ? 'Rename song' : '';
     b.setAttribute('aria-label', saving ? 'Save' : 'Edit');
     b.title = saving ? (state.dirty ? "Save your changes in this browser's library" : 'Nothing to save yet') : 'Edit notes (E)';
   }
@@ -821,6 +823,26 @@
     exec({ do() { mb.section = next; }, undo() { mb.section = prev; }, fill: false });
     setStatus(name ? `${name} starts at bar ${mb.index + 1}.` : `Removed the part marker at bar ${mb.index + 1}.`);
   }
+
+  // A file named after its song (a new or random one) is renamed along with it.
+  function renameSong() {
+    if (!state.editing || busy()) return;
+    const old = state.score.title || '';
+    const title = (window.prompt('Song name:', old) || '').trim().slice(0, 100);
+    if (!title || title === old) return;
+    const asFile = (text) => text.replace(/[\\/:*?"<>|\x00-\x1f]/g, '').trim();
+    const oldFile = state.lib.name;
+    const file = baseName(oldFile) === asFile(old) && asFile(title) ? asFile(title) + '.gp' : oldFile;
+    const apply = (name, fileName) => {
+      state.score.title = name;
+      state.lib.name = fileName;
+      $('songTitle').textContent = name || baseName(fileName);
+      if (!state.score.artist && !state.score.album) $('songArtist').textContent = fileName; // the line under the title
+    };
+    exec({ fill: false, do() { apply(title, file); }, undo() { apply(old, oldFile); } });
+    setStatus(`Renamed to ${title}.`);
+  }
+  $('songTitle').onclick = () => { $('songTitle').blur(); renameSong(); };
 
   // ---------- portrait phone layout ----------
   // On portrait phones the player becomes a vertical rail right of the score, and the toolbar (the
