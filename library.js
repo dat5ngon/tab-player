@@ -75,5 +75,30 @@
     await tx('readwrite', (s) => s.delete(id));
   }
 
-  window.TabLibrary = { put, get, touch, setMeta, list, remove };
+  // One unsaved song, kept apart from the library so it is never listed or backed up.
+  let draftDb = null;
+  async function draftTx(mode, fn) {
+    if (!draftDb) {
+      draftDb = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME + '-draft', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('draft');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    const db = await draftDb;
+    return new Promise((resolve, reject) => {
+      const t = db.transaction('draft', mode);
+      const req = fn(t.objectStore('draft'));
+      t.oncomplete = () => resolve(req.result);
+      t.onerror = () => reject(t.error);
+    });
+  }
+  const draft = {
+    get: () => draftTx('readonly', (s) => s.get('current')),
+    put: (value) => draftTx('readwrite', (s) => s.put(value, 'current')),
+    clear: () => draftTx('readwrite', (s) => s.delete('current')),
+  };
+
+  window.TabLibrary = { put, get, touch, setMeta, list, remove, draft };
 })();

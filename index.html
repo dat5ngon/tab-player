@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https: data: blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Guitar Tab Editor</title>
   <meta name="theme-color" content="#14161a">
@@ -104,6 +105,11 @@
         <div class="empty-inner">
           <h1>Play and edit guitar tabs</h1>
           <p class="empty-sub">See every note on the fretboard as it plays, and write your own.</p>
+          <div class="draft-bar" id="draftBar" role="status" hidden>
+            <span id="draftText"></span>
+            <button class="btn small primary" id="draftRestore">Restore</button>
+            <button class="btn small" id="draftDiscard">Discard</button>
+          </div>
           <button class="drop-card" id="emptyOpen">
             <span class="drop-icon"><svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path d="M12 15 V4 M7.5 8.5 L12 4 L16.5 8.5 M4 14 V18.5 Q4 20 5.5 20 H18.5 Q20 20 20 18.5 V14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span class="drop-title">Drop a tab file here</span>

@@ -3,7 +3,7 @@
 How to use every part of the Guitar Tab Editor interface: what is on screen, what each control does, which keys work, and what the app says back. Written so a person or an AI agent can operate the app without reading its source code.
 
 - Live app: https://dat5ngon.github.io/tab-player/ (the address keeps the old name "tab-player")
-- Last checked against: version 61 (Dec 21, 2026)
+- Last checked against: version 68 (Dec 30, 2026)
 - Element ids (`#editToggle`) and attributes (`data-cmd="copy"`) are given for automation; people can ignore them.
 
 ## 1. What the app is
@@ -48,6 +48,8 @@ Shown when no song is open (body has `no-score`). Contents, top to bottom:
    - **Open a link** (`#emptyLink`): opens the link dialog (section 4).
    - **New song** (`#emptyNew`): starts an empty song (8 bars of 4/4 rests at 100 BPM, one guitar in standard tuning) and turns edit mode on.
    - **Tuner** (`#emptyTuner`): opens the tuner (section 6).
+An **Unsaved changes** bar (`#draftBar`) sits above the drop card when the page was closed or dropped with unsaved work: **Restore** (`#draftRestore`) opens it, still unsaved; **Discard** (`#draftDiscard`) removes it after a confirmation. The draft is written about 1.5 seconds after a change and when the page is hidden. Only one is kept.
+
 4. A status line (`#emptyStatus`) for messages and errors.
 5. **Recent** (`#recent`): up to 6 cards (`.recent-card`) of recently opened library files, each with the song title, artist, an "Edited" tag for saved edits, and when it was opened (Today, Yesterday or a date such as Dec 18, 2026). Click a card to open it. "See all in Library" (`#recentAll`) appears with more than 6 files and opens the Library drawer. A file shows its file name until it has been opened once; after that it shows title and artist.
 
@@ -66,7 +68,7 @@ The top bar on the start screen shows Open, Link and New (on phones: Open plus L
 | From the operating system | Installed app only: "Open with" a .gp file from the file manager |
 | Address | `?url=<link>` in the page address opens that link on start |
 
-Opening a file adds it to the library (or reuses its entry). When the current song has unsaved changes, the app asks "You have unsaved changes. Discard them?" first.
+Opening a file the app can read adds it to the library (or reuses its entry). When the current song has unsaved changes, the app asks "You have unsaved changes. Discard them?" first.
 
 After a song opens, the first track that is a fretted instrument with tablature is shown, and the top bar title shows the song title with the artist below.
 
@@ -258,7 +260,7 @@ The fretboard panel (`#fretPanel`, drawn in `#fretboard`) is always horizontal a
   - Right-click: removes the note on that string.
 - **Fretboard** toggle hides the whole panel.
 
-**Compact** (edit mode only, `#compactFret`): replaces the board with a row of string buttons and a box of fret buttons 0 to 24. Tap a string button to select that string, then a fret number to put the note there; the same fret again removes it. The selected string and its fret are full amber; other strings that sound on the beat are lighter and show their fret. The choice is remembered.
+**Compact** (edit mode only, `#compactFret`; on by default on portrait phones until you turn it off): replaces the board with a row of string buttons and a box of fret buttons 0 to 24. Tap a string button to select that string, then a fret number to put the note there; the same fret again removes it. The selected string and its fret are full amber; other strings that sound on the beat are lighter and show their fret. The choice is remembered.
 
 ## 11. Copy, cut and paste
 
@@ -307,13 +309,13 @@ The notes are written into the **shown track only**, from the first beat of the 
 ### Library drawer (`#library`)
 
 - Opens with **☰ Library**; × (`#btnCloseLibrary`) closes it. On phones it covers the score.
-- Lists every file kept in this browser (`#libList`), newest first, with name ("(edited)" for saved edits), date and size. Click a file to open it; × next to it removes it from the library after a confirmation.
+- Lists every file kept in this browser (`#libList`), newest first, with name ("(edited)" for saved edits), date and size. Click a file to open it; × next to it removes it from the library after a confirmation (a copy already in the Drive backup stays there).
 - Saving an opened file creates a separate "<name>.gp (edited)" entry, then updates that entry on later saves. The original file stays as it was.
-- **Google Drive backup** (through the Safe Place app, into the folder SafePlace/tab-player): **Back up** (`#btnBackup`) uploads new and changed files (never deletes); **Restore** (`#btnRestore`) brings missing files back. Results and sign-in problems show in `#cloudStatus`.
+- **Google Drive backup** (through the Safe Place app, into the folder SafePlace/tab-player): **Back up** (`#btnBackup`) uploads new and changed files (never deletes); **Restore** (`#btnRestore`) brings missing files back. A tab changed on two devices since the last sync keeps both versions; the other one is added as "name (other device)". Results and sign-in problems show in `#cloudStatus`.
 
 ### Mixer drawer (`#mixer`)
 
-Opens with **Mixer**; × (`#btnCloseMixer`) closes it. One row per track:
+Escape closes this and the Library drawer. Opens with **Mixer**; × (`#btnCloseMixer`) closes it. One row per track:
 
 - **M**: mute. **S**: solo. Both are toggles.
 - Volume slider (0 to 2, default 1).

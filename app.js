@@ -121,6 +121,7 @@
 
   function setDirty(on) {
     state.dirty = on;
+    if (on) scheduleDraft(); else dropDraft();
     updateEditButton();
     $('dirtyMark').hidden = !on;
     document.title = (on ? '* ' : '') + (state.score && state.score.title ? state.score.title + ' - ' : '') + 'Guitar Tab Editor';
@@ -135,6 +136,62 @@
     b.setAttribute('aria-label', saving ? 'Save' : 'Edit');
     b.title = saving ? (state.dirty ? "Save your changes in this browser's library" : 'Nothing to save yet') : 'Edit notes (E)';
   }
+
+  // ---------- draft of unsaved changes ----------
+  // Written shortly after each change and when the page is hidden; offered on the start screen after
+  // the page was closed or dropped. Saving or discarding removes it.
+
+  let draftTimer = 0;
+  let draftMine = false; // only a draft written or restored here is removed by Save or Discard
+
+  function scheduleDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(writeDraft, 1500);
+  }
+
+  function writeDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = 0;
+    const lib = state.lib;
+    if (!state.dirty || !state.score || !lib || (lib.blank && !state.undo.length)) return;
+    try {
+      const bytes = exportGp();
+      draftMine = true;
+      window.TabLibrary.draft.put({ bytes: bytes.slice().buffer, name: lib.name, id: lib.id, edited: lib.edited, title: state.score.title || '', at: Date.now() })
+        .catch((e) => console.warn('draft not saved: ' + errText(e)));
+    } catch (e) {
+      console.warn('draft not saved: ' + errText(e));
+    }
+  }
+
+  function dropDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = 0;
+    if (!draftMine) return;
+    draftMine = false;
+    window.TabLibrary.draft.clear().catch(() => {});
+  }
+
+  async function renderDraft() {
+    let d = null;
+    try { d = await window.TabLibrary.draft.get(); } catch (e) { /* storage unavailable */ }
+    $('draftBar').hidden = !d;
+    if (!d) return;
+    $('draftText').textContent = `Unsaved changes to "${d.title || baseName(d.name)}" from ${fmtWhen(d.at)}.`;
+    $('draftRestore').onclick = () => {
+      $('draftBar').hidden = true;
+      draftMine = true;
+      openBytes(d.bytes, { id: d.id, name: d.name, edited: d.edited, restored: true });
+    };
+    $('draftDiscard').onclick = async () => {
+      if (!window.confirm('Discard these unsaved changes?')) return;
+      await window.TabLibrary.draft.clear().catch(() => {});
+      renderDraft();
+    };
+  }
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden && draftTimer) writeDraft(); });
+  window.addEventListener('pagehide', () => { if (draftTimer) writeDraft(); });
 
   // ---------- loading ----------
 
@@ -155,7 +212,7 @@
   // Keeps one library entry per original file: reopening the same name, size and source reuses it.
   async function importBytes(bytes, name, source) {
     let entry = null;
-    try {
+    if (readable(bytes)) try {
       const items = await window.TabLibrary.list();
       const same = items.find((it) => !it.edited && it.name === name && it.size === bytes.byteLength && (it.source || '') === source);
       entry = same ? await window.TabLibrary.touch(same.id) : await window.TabLibrary.put({ name, bytes, source: source || undefined });
@@ -163,6 +220,10 @@
       // storage can be unavailable (private mode); the file still opens
     }
     openBytes(bytes, { id: entry ? entry.id : null, name, edited: false });
+  }
+
+  function readable(bytes) {
+    try { AT.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(bytes), api.settings); return true; } catch (e) { return false; }
   }
 
   // ---------- open from link ----------
@@ -238,11 +299,7 @@
     if (n.error) return n.error;
     let file;
     try { file = await fetchTab(n.url); } catch (e) { return errText(e); }
-    try {
-      AT.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(file.bytes), api.settings);
-    } catch (e) {
-      return 'The file was downloaded but is not a tab this app can read (Guitar Pro 3-8, MusicXML, alphaTex).';
-    }
+    if (!readable(file.bytes)) return 'The file was downloaded but is not a tab this app can read (Guitar Pro 3-8, MusicXML, alphaTex).';
     await importBytes(file.bytes, file.name, n.url.href);
     return '';
   }
@@ -346,7 +403,7 @@
       score.tracks[0].playbackInfo.program = 25; // steel string acoustic
       score.tracks[0].staves[0].showTablature = true;
       score.tracks[0].staves[0].showStandardNotation = false;
-      state.lib = { id: null, name: 'Untitled.gp', edited: true };
+      state.lib = { id: null, name: 'Untitled.gp', edited: true, blank: true };
       showScore(score);
       setEditing(true);
       setDirty(true);
@@ -394,7 +451,7 @@
     $('songTitle').textContent = score.title || baseName(state.lib && state.lib.name) || 'Untitled';
     $('songArtist').textContent = [score.artist, score.album].filter(Boolean).join(' - ') || (state.lib ? state.lib.name : '');
     $('btnDownload').disabled = false;
-    setDirty(!!(state.lib && state.lib.edited && !state.lib.id));
+    setDirty(!!(state.lib && (state.lib.restored || (state.lib.edited && !state.lib.id))));
     // remember the song's title and artist for the start screen cards
     if (state.lib && state.lib.id) window.TabLibrary.setMeta(state.lib.id, { title: score.title || '', artist: score.artist || '' }).catch(() => {});
     buildTrackSelect();
@@ -525,6 +582,7 @@
       mute.className = 'btn small toggle-btn';
       mute.textContent = 'M';
       mute.title = 'Mute';
+      mute.setAttribute('aria-label', 'Mute ' + trackName(t));
       mute.setAttribute('aria-pressed', String(!!t.playbackInfo.isMute));
       mute.onclick = () => {
         const on = mute.getAttribute('aria-pressed') !== 'true';
@@ -535,6 +593,7 @@
       solo.className = 'btn small toggle-btn';
       solo.textContent = 'S';
       solo.title = 'Solo';
+      solo.setAttribute('aria-label', 'Solo ' + trackName(t));
       solo.setAttribute('aria-pressed', String(!!t.playbackInfo.isSolo));
       solo.onclick = () => {
         const on = solo.getAttribute('aria-pressed') !== 'true';
@@ -548,6 +607,7 @@
       vol.step = '0.05';
       vol.value = '1';
       vol.title = 'Volume';
+      vol.setAttribute('aria-label', 'Volume of ' + trackName(t));
       vol.oninput = () => api.changeTrackVolume([t], parseFloat(vol.value));
       li.append(name, mute, solo, vol);
       if (t.staves.some((st) => st.isPercussion)) {
@@ -633,11 +693,13 @@
     fretboard.setCompact($('compactFret').getAttribute('aria-pressed') === 'true' && state.editing && isStringed(currentStaff()));
   }
   bindToggle('compactFret', (on) => {
-    if (on) localStorage.setItem(COMPACT_KEY, '1'); else localStorage.removeItem(COMPACT_KEY);
+    localStorage.setItem(COMPACT_KEY, on ? '1' : '0');
     applyCompact();
     updateFretboard();
   });
-  if (localStorage.getItem(COMPACT_KEY)) $('compactFret').setAttribute('aria-pressed', 'true');
+  // portrait phones start compact (the drawn frets are too narrow to tap) until the user chooses
+  const compactPref = localStorage.getItem(COMPACT_KEY);
+  if (compactPref === '1' || (compactPref === null && window.matchMedia('(orientation: portrait) and (max-width: 700px)').matches)) $('compactFret').setAttribute('aria-pressed', 'true');
 
   // ---------- song parts ----------
   // A part starts at a bar with a section marker (saved in .gp files) and runs to the next marker.
@@ -2266,7 +2328,7 @@
 
   // Back: close the file and show the start screen (asks first when there are unsaved changes).
   function goHome() {
-    const untouched = state.lib && !state.lib.id && !state.undo.length && !state.redo.length; // an untouched new song
+    const untouched = state.lib && !state.lib.id && !state.lib.restored && !state.undo.length && !state.redo.length; // an untouched new song
     if (state.dirty && !untouched && !window.confirm('You have unsaved changes. Discard them?')) return;
     api.stop();
     if (state.editing) setEditing(false);
@@ -2285,6 +2347,7 @@
     $('empty').hidden = false;
     document.body.classList.add('no-score');
     renderRecent();
+    renderDraft();
   }
   $('btnHelp').onclick = () => $('helpDialog').showModal();
 
@@ -2619,7 +2682,7 @@
       del.title = 'Remove from library';
       del.setAttribute('aria-label', 'Remove ' + it.name);
       del.onclick = async () => {
-        if (!window.confirm('Remove ' + it.name + ' from the library?')) return;
+        if (!window.confirm('Remove ' + it.name + ' from the library? A copy already backed up to Google Drive stays there, and Restore brings it back.')) return;
         await window.TabLibrary.remove(it.id);
         renderLibrary();
       };
@@ -2631,11 +2694,23 @@
   function toggleDrawer(id, on) {
     const d = $(id);
     d.hidden = on === undefined ? !d.hidden : !on;
-    $(id === 'library' ? 'btnLibrary' : 'btnTracks').setAttribute('aria-expanded', String(!d.hidden));
+    const opener = $(id === 'library' ? 'btnLibrary' : 'btnTracks');
+    opener.setAttribute('aria-expanded', String(!d.hidden));
+    if (!d.hidden) d.querySelector('.drawer-head button').focus();
+    else if (d.contains(document.activeElement)) opener.focus();
     if (id === 'library' && !d.hidden) {
       renderLibrary();
       if (!$('btnBackup').disabled) showLastBackup();
     }
+  }
+
+  for (const id of ['library', 'mixer']) {
+    $(id).addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation(); // Escape also leaves edit mode
+      toggleDrawer(id, false);
+    });
   }
 
   // ---------- Google Drive backup (Safe Place) ----------
@@ -2671,7 +2746,9 @@
       if (kind === 'backup') {
         const r = await window.TabSync.backup(progress);
         localStorage.setItem('tabPlayerLastBackup', String(Date.now()));
-        cloudStatus((r.uploaded ? 'Backed up ' + r.uploaded + ' file' + (r.uploaded === 1 ? '' : 's') : 'Everything was already backed up') + '. ' + r.total + ' in Google Drive. Last backup: ' + fmtWhen(Date.now()));
+        const both = r.conflicted ? ' Changed on two devices, both kept: ' + r.conflicted + ' (see "other device").' : '';
+        if (r.conflicted) renderLibrary();
+        cloudStatus((r.uploaded ? 'Backed up ' + r.uploaded + ' file' + (r.uploaded === 1 ? '' : 's') : 'Everything was already backed up') + '.' + both + ' ' + r.total + ' in Google Drive. Last backup: ' + fmtWhen(Date.now()));
       } else {
         const r = await window.TabSync.restore(progress);
         if (r.empty) cloudStatus('There is no backup yet. Use Back up on the device that has your tabs.');
@@ -2679,6 +2756,7 @@
           const parts = [];
           if (r.added) parts.push(r.added + ' added');
           if (r.updated) parts.push(r.updated + ' updated');
+          if (r.conflicted) parts.push(r.conflicted + ' changed on both devices, both kept');
           if (r.missing) parts.push(r.missing + ' missing in Drive');
           cloudStatus(parts.length ? 'Restored: ' + parts.join(', ') + '.' : 'This browser already has every file in the backup.');
         }
@@ -3065,6 +3143,7 @@
   // record mode (record.js) loads its own file and must not touch the library or the query
   if (!new URLSearchParams(location.search).has('record')) {
     renderRecent();
+    renderDraft();
     openFromQuery();
   }
   // for debugging from the console; record.js also uses it

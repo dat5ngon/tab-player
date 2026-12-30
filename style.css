@@ -497,6 +497,9 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
   .drop-formats, .empty-sub { display: none; }
 }
 
+/* unsaved changes left from an earlier visit */
+.draft-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 0 0 14px; padding: 8px 12px; background: #3a2c12; border: 1px solid #6b4f1f; border-radius: var(--radius); color: var(--text); font-size: 14px; }
+
 /* update bar */
 .update-bar {
   display: flex;
