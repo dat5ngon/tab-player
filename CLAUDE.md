@@ -18,13 +18,16 @@ library.js    -- window.TabLibrary: IndexedDB 'tab-player' / 'files' { id, name,
 sync.js       -- window.TabSync: backup/restore through a hidden ../safe-place/ iframe (postMessage)
 transcribe.js -- window.TabTranscribe: recording to alphaTex (single-note pitch tracking, strums as power chords, tempo, frets)
 app.js        -- alphaTab API, loading, player, fretboard sync, edit ops + undo, selection overlay, save/download
+tuner.js      -- window.TabTuner: microphone tuner dialog (own YIN on an AnalyserNode, nothing recorded); songs are not changed
+voice.js      -- window.TabVoice: spoken metronome; clips in voice/*.wav (24 kHz mono, generated with kokoro-onnx 0.7.0, int8 model, voice af_heart, speed 1.3, IPA phonemes; sh and h are band-passed noise; the user picked the voice for its open license (Apache 2.0) and did not want to record their own) scheduled on its own AudioContext from api.playerPositionChanged (about every 10 ms, modifiedTempo includes speed)
+score.js      -- window.TabScore: Practice dialog (loop and speed up; rhythm score: spectral-flux onsets, best constant delay taken out, matched against voice 1); own clicks and AudioContext, recording not kept
 record.js     -- window.tabRecord: ?record mode for frame-by-frame screen capture (UI-GUIDE section 18)
 sw.js         -- cache-first app shell
 demo/         -- new-riff-in-d.gp, the start screen's demo song (one guitar in Drop D, transcribed from the user's recording: the riff twice, then as power chords with chord names, as the converter read the strummed part)
 vendor/alphatab -- alphaTab 1.9.0 UMD build (alphaTab.min.js), Bravura font, sonivox.sf2
 ```
 
-Scripts load in order: `alphaTab.min.js` -> `fretboard.js` -> `library.js` -> `sync.js` -> `transcribe.js` -> `app.js` -> `record.js`. `window.tabPlayer = { api, state, updateFretboard }` is exposed for debugging and for record.js.
+Scripts load in order: `alphaTab.min.js` -> `fretboard.js` -> `library.js` -> `sync.js` -> `transcribe.js` -> `app.js` -> `tuner.js` -> `voice.js` -> `score.js` -> `record.js`. `window.tabPlayer = { api, state, updateFretboard }` is exposed for debugging and for record.js.
 
 ### Key concepts
 

@@ -1,11 +1,14 @@
 // Cache-first app shell. A new version installs next to the old one and waits until the page
 // asks it to take over (the "Reload" button in the update bar). Bump CACHE_NAME with every change to a cached file.
-const CACHE_NAME = 'tab-player-v65';
+const CACHE_NAME = 'tab-player-v66';
 const SHELL = [
   './',
   'index.html',
   'style.css',
   'app.js',
+  'tuner.js',
+  'voice.js',
+  'score.js',
   'fretboard.js',
   'library.js',
   'sync.js',
@@ -16,6 +19,7 @@ const SHELL = [
   'icon-512.png',
   'manifest.webmanifest',
   'demo/new-riff-in-d.gp',
+  ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', 'and', 'e', 'a', 'ta', 'ti', 'ki', 'tri', 'o', 'la', 'tum', 'tim', 'ka', 'taa', 'syn', 'co', 'pa', 'sh', 'h', 'trip', 'plet'].map((w) => `voice/${w}.wav`),
   'vendor/alphatab/alphaTab.min.js',
   'vendor/alphatab/font/Bravura.woff2',
   'vendor/alphatab/font/Bravura.woff',

@@ -46,6 +46,7 @@ Shown when no song is open (body has `no-score`). Contents, top to bottom:
    - **From a recording** (`#emptyRec`): opens the recording dialog (section 12).
    - **Open a link** (`#emptyLink`): opens the link dialog (section 4).
    - **New song** (`#emptyNew`): starts an empty song (8 bars of 4/4 rests at 100 BPM, one guitar in standard tuning) and turns edit mode on.
+   - **Tuner** (`#emptyTuner`): opens the tuner (section 6).
 4. A status line (`#emptyStatus`) for messages and errors.
 5. **Recent** (`#recent`): up to 6 cards (`.recent-card`) of recently opened library files, each with the song title, artist, an "Edited" tag for saved edits, and when it was opened (Today, Yesterday or a date such as Dec 18, 2026). Click a card to open it. "See all in Library" (`#recentAll`) appears with more than 6 files and opens the Library drawer. A file shows its file name until it has been opened once; after that it shows title and artist.
 
@@ -95,7 +96,49 @@ Shown while a song is open.
 | View menu | `#viewSelect` | Tab, Tab + notation, or Notation only. Tab is disabled for tracks that are not fretted |
 | Zoom | `#zoomSelect` | 50%, 60%, 70%, 85%, 100%. Starts at 60% on phones and short screens, 100% elsewhere |
 | Shortcuts | `#btnHelp` | Opens the keyboard shortcuts list (also key ?) |
+| Tuner | `#btnTuner` | Opens the tuner (below). On phones it is in the ⋯ menu |
 | Status | `#status` | Messages; hidden in edit mode, where messages appear in the edit bar instead |
+
+### Tuner (`#tunerDialog`)
+
+Listens through the microphone and shows how far a string is from its pitch. It does not change the song or record anything. Opening it pauses playback and asks for the microphone; **Close** (`#tunerClose`), Esc or leaving the page releases it.
+
+| Control | Id | What it does |
+|---|---|---|
+| Tuning | `#tunerTuning` | **This track** (the shown track's open strings, without capo; listed first when a song is open), then Guitar standard, Drop D, half step down, D standard and 4-string bass |
+| Note | `#tunerNote` | The open string being tuned, for example E2 |
+| Needle | `#tunerMeter` | Left is too low, right too high (50 cents each way); green within 5 cents |
+| Advice | `#tunerAdvice` | "In tune", "Too low: tune up", "Too high: tune down", or why the microphone could not start |
+| Reading | `#tunerHz` | The heard frequency, plus the offset in cents when out of tune |
+| Strings | `#tunerStrings` | Lowest first. The nearest string is picked by itself; tap one to keep it (tap again for automatic) |
+
+### Metronome (`#metronome` in the player bar, `#voiceDialog`)
+
+**Click on every beat** (`#metroClick`) is the plain click. The rest counts along while a song plays. **As** (`#voiceOut`): spoken and text, text only (silent) or text with a soft tick; the current number or syllable shows large over the bottom of the score (`#voiceShow`). **Say** (`#voiceMode`): off, count the beats, or rhythm syllables. Counting follows voice 1 of the shown track beat by beat: the number alone, "and" when the beat has eighths, "e and a" for sixteenths, "tri plet" for triplets. A rest replaces the count with "sh", then "h" on each further beat it covers. The choice is remembered and the **Metronome** button is lit when the click or a count is on. Opening the dialog pauses playback.
+
+**Volume** (`#metroVolume`, 0 to 200%, remembered) sets the click, the spoken words and the soft tick; the song is unchanged. Above 100% the accented words stop getting louder, so accents even out.
+
+Spoken words are English clips of generated speech that come with the app and work offline.
+
+- In the count modes beat 1 is loudest, beat 3 of 4/4 next, the rest softer (the soft tick follows the same accents).
+- Counting follows each bar's time signature (numbers up to the song's largest, at most 12); a pickup bar counts up to its last beat.
+- Syllables follow voice 1 of the shown track: ta (quarter), ti (eighth), ti ki ti ki (sixteenths), tim ka (dotted eighth and sixteenth), tri o la (triplet), tum (dotted quarter), ta then 2, 3, 4 on the following beats (half, dotted half and whole notes), ta-a (other long notes), syn co pa (sixteenth, eighth, sixteenth, or eighth, quarter, eighth, from a beat; "syn" is louder). A rest shows "sh", with "h" on each further beat (half rest: sh, h); it has no tick, and is spoken as a quiet hiss. Tied notes are silent.
+- It works with playback speed, loops and song parts, and together with the click or without it. It is silent during the count-in.
+
+### Practice (`#btnPractice` in the player bar, `#scoreDialog`)
+
+**Mode** (`#practiceMode`) picks one of two:
+
+**Loop and speed up**: loops the picked part or selected bars, else the whole song. **Start %** (`#speedFrom`), **Add each loop** (`#speedStep`) and **Up to %** (`#speedTo`) set the speed in steps of 5, which rises after each round and stays at the top value. A pill under the top bar (`#takeBar`) shows the round and speed. Its **Stop** (or the player's Stop, or turning Loop off) ends it and puts the previous speed back; pause keeps it.
+
+**Record and get a rhythm score**: the user plays along to clicks and gets a percentage for timing. Pitches are not checked, and the recording is not kept.
+
+- It scores voice 1 of the shown track: the looped part or selected bars when one is set, else the whole song (up to 5 minutes), at the current playback speed.
+- **Start** (`#scoreStart`) gives a one-bar count-in, then records. **Click on every beat** (`#scoreClick`) is on by default. Headphones are needed, or the microphone hears the clicks.
+- During the take a pill under the top bar (`#takeBar`) shows the progress, with **Stop** (`#takeStop`, or Esc) to drop it. The score cursor follows.
+- The result lists every note by bar: ✓ on time (within 70 ms), early or late with milliseconds (within 150 ms), ✗ missed. The percentage counts early and late notes as half, and extra notes lower it. Tapping a note moves the cursor there.
+- The constant delay of the device (-150 to +350 ms) is taken out, so being equally early or late on every note is not marked down.
+- Cleanly picked notes are detected best; hammer-ons, slides and strums are less reliable.
 
 ## 7. Score area
 
@@ -115,7 +158,7 @@ Shown while a song is open.
 | Stop | `#btnStop` | Stops and goes back to the start |
 | Time | `#time` | Position and length, "0:12 / 3:45" |
 | Speed | `#speed` (label `#speedLabel`) | Playback speed 25% to 200% |
-| Metronome | `#metronome` | Click on every beat while playing |
+| Metronome | `#metronome` | Opens the Metronome dialog: click, counting and rhythm syllables. Lit when any of them is on |
 | Count-in | `#countIn` | One bar of clicks before playback starts |
 | Loop | `#loop` | Loops the selected stretch, or the whole song |
 | Parts | `#partSelect` | Shown while **Loop** is on and the song has part markers: "All parts" (the whole song), then each part as "3. Verse" (first bar and name). Picking a part goes to its first bar and repeats only that part. A tap outside the part, a drag selection or turning Loop off goes back to "All parts" |

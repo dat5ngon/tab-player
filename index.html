@@ -38,6 +38,7 @@
           <button role="menuitem" class="start-only" data-menu="btnLink">Open a link</button>
           <button role="menuitem" class="start-only" data-menu="btnNew">New song</button>
           <button role="menuitem" class="score-only" data-menu="btnDownload">Download .gp</button>
+          <button role="menuitem" class="score-only" data-menu="btnTuner">Tuner</button>
           <button role="menuitem" data-menu="btnHelp">Keyboard shortcuts</button>
         </div>
       </div>
@@ -59,6 +60,7 @@
       <option value="0.85">85%</option>
       <option value="1" selected>100%</option>
     </select>
+    <button class="btn small" id="btnTuner" title="Tune your guitar or bass with the microphone" aria-haspopup="dialog">Tuner</button>
     <button class="btn small" id="btnHelp" title="Keyboard shortcuts (?)" aria-haspopup="dialog">Shortcuts</button>
     <span class="status" id="status" role="status" aria-live="polite"></span>
   </div>
@@ -97,6 +99,7 @@
         <div class="sel-box" id="selBox" hidden></div>
         <div class="bar-badge" id="barBadge" hidden aria-hidden="true"></div>
       </div>
+      <div class="voice-show" id="voiceShow" hidden aria-hidden="true"></div>
       <div class="empty" id="empty">
         <div class="empty-inner">
           <h1>Play and edit guitar tabs</h1>
@@ -112,6 +115,7 @@
             <button class="btn" id="emptyRec"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em" aria-hidden="true"><path d="M1.5 8 H3 M4.5 5 V11 M7 2.5 V13.5 M9.5 5.5 V10.5 M12 3.5 V12.5 M14.5 7 V9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> From a recording</button>
             <button class="btn" id="emptyLink">Open a link</button>
             <button class="btn" id="emptyNew">New song</button>
+            <button class="btn" id="emptyTuner" aria-haspopup="dialog">Tuner</button>
           </div>
           <p class="empty-status" id="emptyStatus" role="status" aria-live="polite"></p>
           <section class="recent" id="recent" aria-labelledby="recentTitle" hidden>
@@ -174,7 +178,8 @@
       <input type="range" id="speed" min="25" max="200" step="5" value="100" aria-label="Playback speed">
     </label>
     <div class="player-toggles" role="group" aria-label="Practice options">
-      <button class="pill toggle-btn" id="metronome" aria-pressed="false" title="Metronome click on every beat">Metronome</button>
+      <button class="pill toggle-btn" id="metronome" aria-pressed="false" aria-haspopup="dialog" title="Click, spoken or written counting, rhythm syllables">Metronome</button>
+      <button class="pill" id="btnPractice" aria-haspopup="dialog" title="Record and get a score, or loop while speeding up">Practice</button>
       <button class="pill toggle-btn" id="countIn" aria-pressed="false" title="Count in one bar before playing">Count-in</button>
       <button class="pill toggle-btn" id="loop" aria-pressed="false" title="Loop the selection, the picked part, or the whole song. Drag across the tab to select bars.">Loop</button>
       <select class="pill part-select" id="partSelect" aria-label="Song part" title="Pick the part of the song to loop" hidden></select>
@@ -272,6 +277,61 @@
     </form>
   </dialog>
 
+  <dialog id="tunerDialog" aria-labelledby="tunerTitle">
+    <h2 id="tunerTitle">Tuner</h2>
+    <label class="tuner-tuning">Tuning<select id="tunerTuning"></select></label>
+    <div class="tuner-note" id="tunerNote">&ndash;</div>
+    <div class="tuner-meter idle" id="tunerMeter" aria-hidden="true"><span class="tuner-mid"></span><span class="tuner-needle" id="tunerNeedle"></span></div>
+    <p class="tuner-advice" id="tunerAdvice" role="status" aria-live="polite"></p>
+    <p class="tuner-hz" id="tunerHz"></p>
+    <div class="tuner-strings" id="tunerStrings" role="group" aria-label="Strings"></div>
+    <p class="hint">The nearest string is picked for you; tap one to keep it. The sound stays on this device.</p>
+    <div class="dialog-actions"><button type="button" class="btn primary" id="tunerClose">Close</button></div>
+  </dialog>
+
+  <dialog id="voiceDialog" aria-labelledby="voiceTitle">
+    <h2 id="voiceTitle">Metronome</h2>
+    <label class="rec-check metro-click"><input type="checkbox" id="metroClick"> Click on every beat</label>
+    <label class="tuner-tuning">Say<select id="voiceMode">
+      <option value="off">Nothing (off)</option>
+      <option value="count">Count the beats: 1, 2 and, 3 e and a</option>
+      <option value="rhythm">Rhythm syllables: ta, ti-ti</option>
+    </select></label>
+    <label class="tuner-tuning voice-out">As<select id="voiceOut">
+      <option value="voice">Spoken, and text on screen</option>
+      <option value="text">Text on screen only (silent)</option>
+      <option value="tick">Text on screen with a soft tick</option>
+    </select></label>
+    <label class="tuner-tuning metro-volume">Volume<input type="range" id="metroVolume" min="0" max="200" step="10" value="100"><span id="metroVolumeLabel">100%</span></label>
+    <p class="voice-status" id="voiceStatus" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button type="button" class="btn primary" id="voiceClose">Close</button></div>
+  </dialog>
+
+  <dialog id="scoreDialog" aria-labelledby="scoreTitle">
+    <h2 id="scoreTitle">Practice</h2>
+    <label class="tuner-tuning">Mode<select id="practiceMode">
+      <option value="score">Record and get a rhythm score</option>
+      <option value="speed">Loop and speed up</option>
+    </select></label>
+    <p class="hint" id="scoreRange"></p>
+    <div id="scoreOptions">
+      <p class="hint">Wear headphones, so the microphone hears only your instrument. You get a one-bar count-in. Only timing is scored, not which notes you play.</p>
+      <label class="rec-check"><input type="checkbox" id="scoreClick" checked> Click on every beat while I play</label>
+    </div>
+    <div class="speed-grid" id="speedOptions" hidden>
+      <label>Start %<input type="number" id="speedFrom" min="25" max="200" step="5" value="60"></label>
+      <label>Add each loop<input type="number" id="speedStep" min="5" max="50" step="5" value="5"></label>
+      <label>Up to %<input type="number" id="speedTo" min="25" max="200" step="5" value="100"></label>
+    </div>
+    <p class="voice-status" id="scoreStatus" role="status" aria-live="polite"></p>
+    <div id="scoreResult"></div>
+    <div class="dialog-actions"><button type="button" class="btn" id="scoreClose">Close</button><button type="button" class="btn primary" id="scoreStart">Start</button></div>
+  </dialog>
+  <div class="take-bar" id="takeBar" hidden>
+    <span id="takeText" role="status" aria-live="polite"></span>
+    <button class="btn small" id="takeStop">Stop</button>
+  </div>
+
   <dialog id="helpDialog" aria-labelledby="helpTitle">
     <h2 id="helpTitle">Keyboard shortcuts</h2>
     <div class="help-cols">
@@ -324,6 +384,9 @@
   <script src="sync.js"></script>
   <script src="transcribe.js"></script>
   <script src="app.js"></script>
+  <script src="tuner.js"></script>
+  <script src="voice.js"></script>
+  <script src="score.js"></script>
   <script src="record.js"></script>
 </body>
 </html>

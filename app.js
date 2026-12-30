@@ -597,7 +597,6 @@
       fn(on);
     });
   }
-  bindToggle('metronome', (on) => { api.metronomeVolume = on ? 1 : 0; });
   bindToggle('countIn', (on) => { api.countInVolume = on ? 1 : 0; });
   bindToggle('loop', (on) => {
     api.isLooping = on;
