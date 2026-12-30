@@ -16,6 +16,7 @@ Play and edit guitar tabs in the browser, with a fretboard that shows the notes 
 - **Tracks**: pick the track to show; the Mixer mutes, solos and sets the volume per track.
 - **Parts**: name the intro, verse, solo and so on (**Part** in edit mode), then turn Loop on and pick a part to jump to and repeat it. Saved in `.gp` files.
 - **View**: tab, tab + notation, or notation only; zoom 50-100% (phones start at 60%).
+- **Random song**: on the start screen, pick a key and major or minor plus length, tempo and time signature, to get a new song to practise, with chord names.
 - **Tuner**: tune a guitar or bass with the microphone (start screen, toolbar, or the ⋯ menu on phones): standard, Drop D, half step down, D standard, bass, or the tuning of the track shown.
 - **Metronome**: **Metronome** in the player bar clicks, counts the beats (adding "and", "e and a" or "tri plet" where the notes need it, "sh" on rests) or says rhythm syllables (ta, ti-ti, tri-o-la...) as the song plays. It shows them large on screen, silently or with a soft tick, or says them in a generated English voice ([Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0, voice `af_heart`).
 - **Practice**: **Practice** in the player bar either loops a stretch and speeds it up after each round, or records you playing along (with headphones) and gives a percentage for your timing, note by note. Pitches are not checked, and the recording is not kept.

@@ -420,7 +420,8 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 }
 .speed-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 .speed-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); margin: 0; }
-.speed-grid input { min-width: 0; font-size: 16px; padding: 6px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
+.speed-grid input, .speed-grid select { min-width: 0; font-size: 16px; padding: 6px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
+.random-grid { margin-top: 12px; }
 .metro-click { margin: 0 0 10px; }
 .metro-volume input { flex: 1; min-width: 0; accent-color: var(--accent); }
 .metro-volume span { min-width: 4ch; text-align: right; }
@@ -457,6 +458,7 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
 .drop-formats { font-size: 12px; margin-top: 8px; opacity: 0.8; }
 .empty-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
 .empty-actions .btn { padding: 9px 16px; font-size: 15px; }
+.empty-actions .wide-btn { justify-content: center; }
 .demo-btn { border-color: var(--accent); color: var(--accent); }
 .demo-btn:hover:not(:disabled) { background: rgba(242, 165, 65, 0.12); }
 .empty-status { min-height: 1.2em; font-size: 14px; max-width: 520px; margin: 12px auto 0; }
@@ -488,7 +490,7 @@ dialog input[type="url"]:focus { outline: 2px solid var(--accent); outline-offse
   /* demo on its own row, Link and New side by side, so nothing wraps alone */
   .empty-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .empty-actions .btn { justify-content: center; }
-  .empty-actions .demo-btn { grid-column: 1 / -1; }
+  .empty-actions .demo-btn, .empty-actions .wide-btn { grid-column: 1 / -1; }
   .recent-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
 @media (max-height: 500px) {

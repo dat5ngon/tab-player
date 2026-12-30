@@ -43,6 +43,7 @@ Shown when no song is open (body has `no-score`). Contents, top to bottom:
 2. **Drop card** (`#emptyOpen`): a large dashed box, "Drop a tab file here, or choose one from your device". Clicking it opens the file picker. A file can also be dropped anywhere on the page.
 3. Buttons:
    - **Try the demo song** (`#emptyDemo`): opens the built-in demo "New riff in D" (one guitar in Drop D, 16 bars, with power chords). It is not added to the library unless you save it.
+   - **Random song** (`#emptyRandom`): opens `#randomDialog`. Pick **Key** (`#randomKey`), **Scale** (`#randomMode`, major or minor), **Bars** (`#randomBars`, 4 to 64, 16), **Tempo** (`#randomTempo`, 40 to 240, 120) and **Time** (`#randomTime`, 4/4, 3/4 or 6/8), then **Create** (`#randomGo`): a song for guitar in standard tuning, a melody over a common chord progression with chord names, within the first seven frets. It opens as a new unsaved song named "Random song in A minor".
    - **From a recording** (`#emptyRec`): opens the recording dialog (section 12).
    - **Open a link** (`#emptyLink`): opens the link dialog (section 4).
    - **New song** (`#emptyNew`): starts an empty song (8 bars of 4/4 rests at 100 BPM, one guitar in standard tuning) and turns edit mode on.
@@ -198,6 +199,7 @@ Above the edit buttons, the left side of the edit bar shows:
 
 - `#editInfo`: where you are, for example "Bar 2 · beat 3 · 1/8 · string 1, empty" or the note and its effects.
 - `#editStatus`: replaces the info with messages ("Copied 4 beats...", "Pause playback to edit.", errors) until the selection moves.
+- **Tempo** (`#btnTempo`, shown as "♩ 120"): asks for a new tempo, 40 to 240 BPM in quarter notes. It changes the section holding the selected bar (the whole song when it has one tempo); it does not add new tempo changes. Undo works, and the tempo is saved in `.gp` files.
 - **+ Bar** (`data-cmd="addbar"`): adds an empty bar at the end of the song without moving the view; says "Added bar N at the end."
 
 ### Entering notes

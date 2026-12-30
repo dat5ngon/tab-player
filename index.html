@@ -112,6 +112,7 @@
           </button>
           <div class="empty-actions">
             <button class="btn demo-btn" id="emptyDemo"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em" aria-hidden="true"><path d="M5 3 L13 8 L5 13 Z" fill="currentColor"/></svg> Try the demo song</button>
+            <button class="btn wide-btn" id="emptyRandom" aria-haspopup="dialog">Random song</button>
             <button class="btn" id="emptyRec"><svg class="sym-svg" viewBox="0 0 16 16" width="1em" height="1em" style="vertical-align:-0.15em" aria-hidden="true"><path d="M1.5 8 H3 M4.5 5 V11 M7 2.5 V13.5 M9.5 5.5 V10.5 M12 3.5 V12.5 M14.5 7 V9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg> From a recording</button>
             <button class="btn" id="emptyLink">Open a link</button>
             <button class="btn" id="emptyNew">New song</button>
@@ -136,6 +137,7 @@
         <span class="edit-info" id="editInfo" aria-live="polite">Click a note or beat in the tab</span>
         <span class="edit-status" id="editStatus" role="status" aria-live="polite" hidden></span>
         <button class="info-btn" data-cmd="part" id="btnPart" title="Start a part (intro, verse, solo...) at the selected bar" aria-haspopup="menu" aria-expanded="false" aria-controls="partMenu">Part</button>
+        <button class="info-btn" data-cmd="tempo" id="btnTempo" title="Change the tempo at the selected bar">&#9833; 120</button>
         <button class="info-btn" data-cmd="addbar" title="Add a bar at the end">+ Bar</button>
       </div>
       <div class="edit-actions">
@@ -277,6 +279,19 @@
     </form>
   </dialog>
 
+  <dialog id="randomDialog" aria-labelledby="randomTitle">
+    <h2 id="randomTitle">Random song</h2>
+    <label class="tuner-tuning">Key<select id="randomKey"><option value="0">C</option><option value="1">C# / Db</option><option value="2">D</option><option value="3">D# / Eb</option><option value="4">E</option><option value="5">F</option><option value="6">F# / Gb</option><option value="7">G</option><option value="8">G# / Ab</option><option value="9">A</option><option value="10">A# / Bb</option><option value="11">B</option></select></label>
+    <label class="tuner-tuning voice-out">Scale<select id="randomMode"><option value="major">Major</option><option value="minor">Minor</option></select></label>
+    <div class="speed-grid random-grid">
+      <label>Bars<input type="number" id="randomBars" min="4" max="64" step="1" value="16"></label>
+      <label>Tempo (BPM)<input type="number" id="randomTempo" min="40" max="240" step="1" value="120"></label>
+      <label>Time<select id="randomTime"><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="6/8">6/8</option></select></label>
+    </div>
+    <p class="hint">A guitar melody over a common chord progression.</p>
+    <div class="dialog-actions"><button type="button" class="btn" id="randomClose">Close</button><button type="button" class="btn primary" id="randomGo">Create</button></div>
+  </dialog>
+
   <dialog id="tunerDialog" aria-labelledby="tunerTitle">
     <h2 id="tunerTitle">Tuner</h2>
     <label class="tuner-tuning">Tuning<select id="tunerTuning"></select></label>
@@ -383,6 +398,7 @@
   <script src="library.js"></script>
   <script src="sync.js"></script>
   <script src="transcribe.js"></script>
+  <script src="random.js"></script>
   <script src="app.js"></script>
   <script src="tuner.js"></script>
   <script src="voice.js"></script>

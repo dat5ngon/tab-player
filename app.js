@@ -355,6 +355,24 @@
     }
   }
 
+  // opens a generated song as a new unsaved one
+  function newRandomSong() {
+    if (!confirmDiscard()) return;
+    try {
+      const song = window.TabRandom.generate(Number($('randomKey').value), $('randomMode').value === 'minor',
+        { bars: $('randomBars').value, tempo: $('randomTempo').value, time: $('randomTime').value });
+      const imp = new AT.importer.AlphaTexImporter();
+      imp.initFromString(song.tex, api.settings);
+      const score = imp.readScore();
+      $('randomDialog').close();
+      state.lib = { id: null, name: song.title + '.gp', edited: true };
+      showScore(score);
+      setDirty(true);
+    } catch (e) {
+      setStatus('Could not create a random song: ' + errText(e), true);
+    }
+  }
+
   function confirmDiscard() {
     return !state.dirty || window.confirm('You have unsaved changes. Discard them?');
   }
@@ -2174,6 +2192,7 @@
     if (cmd === 'record') return recordCommand();
     if (cmd === 'undo') return undo();
     if (cmd === 'redo') return redo();
+    if (cmd === 'tempo') return editTempo();
     if (cmd === 'addbar') { exec(opAddBar()); setStatus(`Added bar ${state.score.masterBars.length} at the end.`); return; }
     if (!state.sel) return;
     const beat = state.sel.beat;
@@ -2189,6 +2208,36 @@
       clearRange();
       exec(opDeleteBeat(beat));
     }
+  }
+
+  // The tempo change in force at a bar: the last one at or before it, or null when the song has none.
+  function tempoMark(index) {
+    for (let j = index; j >= 0; j--) {
+      const list = state.score.masterBars[j].tempoAutomations;
+      if (list.length) return { bar: j, mark: list[list.length - 1] };
+    }
+    return null;
+  }
+
+  // Changes the tempo of the section holding the selected bar: the whole song when it has one tempo.
+  function editTempo() {
+    const index = state.sel ? state.sel.beat.voice.bar.index : 0;
+    const found = tempoMark(index);
+    const old = found ? found.mark.value : state.score.tempo;
+    const from = found ? found.bar + 1 : 1;
+    const answer = window.prompt(`Tempo in BPM (40 to 240), from bar ${from}:`, String(Math.round(old)));
+    if (answer === null) return;
+    const bpm = Math.round(Number(answer));
+    if (!(bpm >= 40 && bpm <= 240)) { setStatus('Use a tempo from 40 to 240 BPM.'); return; }
+    if (bpm === old) return;
+    if (found) {
+      exec({ fill: false, do() { found.mark.value = bpm; }, undo() { found.mark.value = old; } });
+    } else {
+      const list = state.score.masterBars[0].tempoAutomations;
+      const mark = M.Automation.buildTempoAutomation(false, 0, bpm, 2); // 2: quarter notes
+      exec({ fill: false, do() { list.push(mark); }, undo() { list.splice(list.indexOf(mark), 1); } });
+    }
+    setStatus(`Tempo ${bpm} BPM from bar ${from}.`);
   }
 
   document.querySelectorAll('[data-cmd]').forEach((b) => {
@@ -2316,6 +2365,10 @@
   }
 
   function updateEditInfo() {
+    if (state.score) {
+      const found = tempoMark(state.sel && state.sel.beat.voice ? state.sel.beat.voice.bar.index : 0);
+      $('btnTempo').textContent = '♩ ' + Math.round(found ? found.mark.value : state.score.tempo);
+    }
     const info = $('editInfo');
     if (statusSel && (!state.sel || state.sel.beat !== statusSel.beat || state.sel.string !== statusSel.string)) showEditStatus(false);
     if (!state.sel) { info.textContent = 'Click a note or beat in the tab'; $('btnHammer').setAttribute('aria-pressed', 'false'); return; }
@@ -2944,6 +2997,9 @@
   $('emptyLink').onclick = () => $('btnLink').click();
   $('emptyNew').onclick = newBlankTab;
   $('emptyDemo').onclick = openDemo;
+  $('emptyRandom').onclick = () => $('randomDialog').showModal();
+  $('randomClose').onclick = () => $('randomDialog').close();
+  $('randomGo').onclick = newRandomSong;
   $('emptyRec').onclick = () => openRecording(null);
   $('recentAll').onclick = () => toggleDrawer('library', true);
 
